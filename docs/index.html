@@ -797,7 +797,7 @@
               <div id="diceShadow" class="dice-shadow"></div>
               <div id="rollChips" class="roll-chips"></div>
               <button class="btn btn-primary btn-roll" type="button" onclick="rollDice()" id="rollBtn">Roll dice</button>
-              <div id="pairAsk" class="pair-ask hidden"><div class="pa-t">🔗 Two tokens are on the same square.<br><b>Make a pair?</b> <span class="tiny">(moves together, half the roll, safe from single kicks)</span></div><div class="pair-row"><button class="btn btn-primary" type="button" onclick="ludoPairAct('pair')">Yes, pair them</button><button class="btn" type="button" onclick="ludoPairAct('skip')">No thanks</button></div></div>
+              <div id="pairAsk" class="pair-ask hidden"><div class="pa-t">🔗 Two tokens are on the same square.<br><b>Make a pair?</b> <span class="tiny">(moves together, half the roll, safe from single kicks, kicks only pairs)</span></div><div class="pair-row"><button class="btn btn-primary" type="button" onclick="ludoPairAct('pair')">Yes, pair them</button><button class="btn" type="button" onclick="ludoPairAct('skip')">No thanks</button></div></div>
               <div id="pairRow" class="pair-row hidden"><button class="btn" type="button" id="pairBtn" onclick="ludoPairAct('pair')">🔗 Pair tokens</button></div>
               <div id="ludoStatus" class="status"><span class="status-dot"></span>Loading match...</div>
             </div>
@@ -810,7 +810,7 @@
           </div>
           <div class="ludo-extra">
             <div class="react-bar" id="reactBar"></div>
-            <p class="rules-note">Your own colour's corner is always at the bottom-left of your screen. Raw tokens wait in their corner until you roll a 6, then they come out onto your start square (a star). Stars are safe squares. A six gives another roll. Your rolls are saved, and after your last roll they are used in the order you rolled them (tap a roll chip if you want to use one first): tap the token to move. If only one token can move, it moves by itself. Put two of your tokens (or a team mate's) on one square and tap Pair: they move together by half of each roll (4 = 2 squares, odd rolls can't move a pair), a single token cannot kick them (only another pair can), and they split only when they reach a safe square. Three sixes in a row cancel all your rolls. A kick or reaching Home gives a bonus roll, but the token that kicked must stay put. No time limit. A single token cannot jump over an opponent's pair: it must land exactly on the pair's square first.</p>
+            <p class="rules-note">Your own colour's corner is always at the bottom-left of your screen. Raw tokens wait in their corner until you roll a 6, then they come out onto your start square (a star). Stars are safe squares. A six gives another roll. Your rolls are saved, and after your last roll they are used in the order you rolled them (tap a roll chip if you want to use one first): tap the token to move. If only one token can move, it moves by itself. Put two of your tokens (or a team mate's) on one square and tap Pair: they move together by half of each roll (4 = 2 squares, odd rolls can't move a pair), a single token cannot kick them (only another pair can), a pair cannot kick a single token, and they split only when they reach a safe square. A single token sitting on a pair's square is safe too. Three sixes in a row cancel all your rolls. A kick or reaching Home gives a bonus roll, but the token that kicked must stay put; if you have no other token to play that bonus roll, the kick is cancelled and the tokens share the square. No time limit. A single token cannot jump over an opponent's pair: it must land exactly on the pair's square first.</p>
           </div>
         </div>
       </section>
@@ -1783,30 +1783,42 @@ function refreshAllow_(state) {
   const a = {}; state.pending.forEach(function (d) { a[d] = movable_(state, state.turn, d); }); state.allow = a;
 }
 
-/** Would a token landing on `dest` have kicked someone? (used for the "no scope" message) */
-function wouldKick_(state, color, dest, byPair) {
-  const global = (CONFIG.START[color] + dest) % 52;
-  if (CONFIG.SAFE.indexOf(global) !== -1) return false;
-  const allied = state.teamMode ? teamColors_(color) : [color];
-  return state.activeColors.some(function (other) {
-    if (allied.indexOf(other) !== -1) return false;
-    return state.coins[other].some(function (p, i) { return p >= 0 && p <= CONFIG.TRACK_LAST && (CONFIG.START[other] + p) % 52 === global && (byPair || !pairOf_(state, other, i)); });
+/** Is any pair (of any colour) standing on this track square? */
+function cellHasPair_(state, global) {
+  return state.activeColors.some(function (c) {
+    return state.coins[c].some(function (p, i) { return p >= 0 && p <= CONFIG.TRACK_LAST && (CONFIG.START[c] + p) % 52 === global && pairOf_(state, c, i); });
   });
 }
 
-function capture_(state, color, dest, byPair) {
-  const res = { captured: [] };
-  if (dest < 0 || dest > CONFIG.TRACK_LAST) return res;
+/**
+ * Which opponent tokens on `dest` can be kicked?
+ * A pair kicks only a pair (never a single token). A single token kicks only single tokens,
+ * and only when no pair stands on that square: a single token sitting on a pair is safe.
+ */
+function kickTargets_(state, color, dest, byPair) {
+  const out = [];
+  if (dest < 0 || dest > CONFIG.TRACK_LAST) return out;
   const global = (CONFIG.START[color] + dest) % 52;
-  if (CONFIG.SAFE.indexOf(global) !== -1) return res;
+  if (CONFIG.SAFE.indexOf(global) !== -1) return out;
+  if (!byPair && cellHasPair_(state, global)) return out;
   const allied = state.teamMode ? teamColors_(color) : [color];
   state.activeColors.forEach(function (other) {
     if (allied.indexOf(other) !== -1) return;
-    state.coins[other] = state.coins[other].map(function (p, i) {
-      if (p >= 0 && p <= CONFIG.TRACK_LAST && (CONFIG.START[other] + p) % 52 === global && (byPair || !pairOf_(state, other, i))) { res.captured.push({ color: other, coin: i, from: p }); return -1; }
-      return p;
+    state.coins[other].forEach(function (p, i) {
+      if (p >= 0 && p <= CONFIG.TRACK_LAST && (CONFIG.START[other] + p) % 52 === global && !!pairOf_(state, other, i) === !!byPair) out.push({ color: other, coin: i, from: p });
     });
   });
+  return out;
+}
+
+/** Would a token landing on `dest` have kicked someone? (used for the "no scope" message) */
+function wouldKick_(state, color, dest, byPair) {
+  return kickTargets_(state, color, dest, byPair).length > 0;
+}
+
+function capture_(state, color, dest, byPair) {
+  const res = { captured: kickTargets_(state, color, dest, byPair) };
+  res.captured.forEach(function (v) { state.coins[v.color][v.coin] = -1; });
   return res;
 }
 
@@ -1877,7 +1889,8 @@ function moveCore_(state, color, idx, dieIdx) {
     state.coins[partner.color][partner.coin] = q + step;
     pairInfo = { color: partner.color, coin: partner.coin, from: q, to: q + step };
   }
-  // a pair can kick a pair; a single token cannot kick a pair. No kick when nobody else can play the bonus roll.
+  // a pair kicks only a pair; a single kicks only singles, and not on a square where a pair stands.
+  // No kick when no other token of the kicker can play the bonus roll: the kick is cancelled and the tokens share the square.
   const canKick = hasScope_(state, color, idx, partner);
   const cap = canKick ? capture_(state, color, dest, !!partner) : { captured: [] };
   const noKick = !canKick && dest >= 0 && dest <= CONFIG.TRACK_LAST && wouldKick_(state, color, dest, !!partner);
@@ -2070,11 +2083,7 @@ function botScore_(state, color, i) {
     if (dest <= CONFIG.TRACK_LAST) {
       const global = (CONFIG.START[color] + dest) % 52;
       if (CONFIG.SAFE.indexOf(global) !== -1) s += 22;
-      const allies = state.teamMode ? teamColors_(color) : [color];
-      state.activeColors.forEach(function (o) {
-        if (allies.indexOf(o) !== -1) return;
-        state.coins[o].forEach(function (q) { if (q >= 0 && q <= CONFIG.TRACK_LAST && (CONFIG.START[o] + q) % 52 === global && CONFIG.SAFE.indexOf(global) === -1) s += 120; });
-      });
+      if (hasScope_(state, color, i, pr0)) s += 120 * kickTargets_(state, color, dest, !!pr0).length;
     }
     s += (p < 0 ? 0 : p) / 8;
     return s;
@@ -3284,7 +3293,7 @@ window.HubNet = (function () {
       busy = true;
       try {
         const res = await callServer('ludoPair', meKey, gameId, mode, revision);
-        if (res.ok) { game = res.game; revision = game.revision; ludo = game.state; if (mode === 'skip') { /* no pair */ } else setMessage('Pair declared! 🔗 A pair moves half of each roll (4 = 2 squares; odd rolls cannot move it), cannot be split, and breaks only at a safe square. Only another pair can kick it. A single token cannot jump over it.'); sfx.pop && sfx.pop(); }
+        if (res.ok) { game = res.game; revision = game.revision; ludo = game.state; if (mode === 'skip') { /* no pair */ } else setMessage('Pair declared! 🔗 A pair moves half of each roll (4 = 2 squares; odd rolls cannot move it), cannot be split, and breaks only at a safe square. Only another pair can kick it, and it cannot kick single tokens. A single token cannot jump over it.'); sfx.pop && sfx.pop(); }
         else if (res.game) await applyGame(res.game);
       } catch (e) { setMessage(e.message); }
       busy = false; drawLudo(); afterAction();
@@ -3943,10 +3952,14 @@ window.HubNet = (function () {
       const scope = s.coins[color].some((p, i) => i !== idx && !(partner && partner.color === color && partner.coin === i) && p !== FINISH);
       if (scope && dest >= 0 && dest <= TRACK_LAST) {
         const g = (START[color] + dest) % 52;
-        if (!SAFE.includes(g)) {
+        // a pair kicks only a pair; a single kicks only singles, and never on a square where a pair stands
+        const onCell = (c, p) => p >= 0 && p <= TRACK_LAST && (START[c] + p) % 52 === g;
+        const pairHere = s.activeColors.some(c => s.coins[c].some((p, i) => onCell(c, p) && pairOfC(s, c, i)));
+        if (!SAFE.includes(g) && (partner || !pairHere)) {
           const allied = s.teamMode ? COLORS.filter(c => COLOR_TEAM[c] === COLOR_TEAM[color]) : [color];
           s.activeColors.forEach(o => { if (allied.includes(o)) return;
-            s.coins[o] = s.coins[o].map((p, i) => { if (p >= 0 && p <= TRACK_LAST && (START[o] + p) % 52 === g && (partner || !pairOfC(s, o, i))) { captured.push({ color: o, coin: i, from: p }); return -1; } return p; }); });
+            s.coins[o].forEach((p, i) => { if (onCell(o, p) && !!pairOfC(s, o, i) === !!partner) captured.push({ color: o, coin: i, from: p }); }); });
+          captured.forEach(v => { s.coins[v.color][v.coin] = -1; });
         }
       }
       const reachedHome = (old !== FINISH && dest === FINISH) || (!!pairInfo && pairInfo.to === FINISH);

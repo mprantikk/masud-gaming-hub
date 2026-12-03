@@ -738,30 +738,42 @@ function refreshAllow_(state) {
   const a = {}; state.pending.forEach(function (d) { a[d] = movable_(state, state.turn, d); }); state.allow = a;
 }
 
-/** Would a token landing on `dest` have kicked someone? (used for the "no scope" message) */
-function wouldKick_(state, color, dest, byPair) {
-  const global = (CONFIG.START[color] + dest) % 52;
-  if (CONFIG.SAFE.indexOf(global) !== -1) return false;
-  const allied = state.teamMode ? teamColors_(color) : [color];
-  return state.activeColors.some(function (other) {
-    if (allied.indexOf(other) !== -1) return false;
-    return state.coins[other].some(function (p, i) { return p >= 0 && p <= CONFIG.TRACK_LAST && (CONFIG.START[other] + p) % 52 === global && (byPair || !pairOf_(state, other, i)); });
+/** Is any pair (of any colour) standing on this track square? */
+function cellHasPair_(state, global) {
+  return state.activeColors.some(function (c) {
+    return state.coins[c].some(function (p, i) { return p >= 0 && p <= CONFIG.TRACK_LAST && (CONFIG.START[c] + p) % 52 === global && pairOf_(state, c, i); });
   });
 }
 
-function capture_(state, color, dest, byPair) {
-  const res = { captured: [] };
-  if (dest < 0 || dest > CONFIG.TRACK_LAST) return res;
+/**
+ * Which opponent tokens on `dest` can be kicked?
+ * A pair kicks only a pair (never a single token). A single token kicks only single tokens,
+ * and only when no pair stands on that square: a single token sitting on a pair is safe.
+ */
+function kickTargets_(state, color, dest, byPair) {
+  const out = [];
+  if (dest < 0 || dest > CONFIG.TRACK_LAST) return out;
   const global = (CONFIG.START[color] + dest) % 52;
-  if (CONFIG.SAFE.indexOf(global) !== -1) return res;
+  if (CONFIG.SAFE.indexOf(global) !== -1) return out;
+  if (!byPair && cellHasPair_(state, global)) return out;
   const allied = state.teamMode ? teamColors_(color) : [color];
   state.activeColors.forEach(function (other) {
     if (allied.indexOf(other) !== -1) return;
-    state.coins[other] = state.coins[other].map(function (p, i) {
-      if (p >= 0 && p <= CONFIG.TRACK_LAST && (CONFIG.START[other] + p) % 52 === global && (byPair || !pairOf_(state, other, i))) { res.captured.push({ color: other, coin: i, from: p }); return -1; }
-      return p;
+    state.coins[other].forEach(function (p, i) {
+      if (p >= 0 && p <= CONFIG.TRACK_LAST && (CONFIG.START[other] + p) % 52 === global && !!pairOf_(state, other, i) === !!byPair) out.push({ color: other, coin: i, from: p });
     });
   });
+  return out;
+}
+
+/** Would a token landing on `dest` have kicked someone? (used for the "no scope" message) */
+function wouldKick_(state, color, dest, byPair) {
+  return kickTargets_(state, color, dest, byPair).length > 0;
+}
+
+function capture_(state, color, dest, byPair) {
+  const res = { captured: kickTargets_(state, color, dest, byPair) };
+  res.captured.forEach(function (v) { state.coins[v.color][v.coin] = -1; });
   return res;
 }
 
@@ -832,7 +844,8 @@ function moveCore_(state, color, idx, dieIdx) {
     state.coins[partner.color][partner.coin] = q + step;
     pairInfo = { color: partner.color, coin: partner.coin, from: q, to: q + step };
   }
-  // a pair can kick a pair; a single token cannot kick a pair. No kick when nobody else can play the bonus roll.
+  // a pair kicks only a pair; a single kicks only singles, and not on a square where a pair stands.
+  // No kick when no other token of the kicker can play the bonus roll: the kick is cancelled and the tokens share the square.
   const canKick = hasScope_(state, color, idx, partner);
   const cap = canKick ? capture_(state, color, dest, !!partner) : { captured: [] };
   const noKick = !canKick && dest >= 0 && dest <= CONFIG.TRACK_LAST && wouldKick_(state, color, dest, !!partner);
@@ -1025,11 +1038,7 @@ function botScore_(state, color, i) {
     if (dest <= CONFIG.TRACK_LAST) {
       const global = (CONFIG.START[color] + dest) % 52;
       if (CONFIG.SAFE.indexOf(global) !== -1) s += 22;
-      const allies = state.teamMode ? teamColors_(color) : [color];
-      state.activeColors.forEach(function (o) {
-        if (allies.indexOf(o) !== -1) return;
-        state.coins[o].forEach(function (q) { if (q >= 0 && q <= CONFIG.TRACK_LAST && (CONFIG.START[o] + q) % 52 === global && CONFIG.SAFE.indexOf(global) === -1) s += 120; });
-      });
+      if (hasScope_(state, color, i, pr0)) s += 120 * kickTargets_(state, color, dest, !!pr0).length;
     }
     s += (p < 0 ? 0 : p) / 8;
     return s;
