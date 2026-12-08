@@ -700,6 +700,18 @@
         </div>
       </section>
 
+      <section id="joining" class="hidden">
+        <div class="form-panel gate-card bounce-in">
+          <div id="joinIcon" style="font-size:54px">🔗</div>
+          <h2 id="joinTitle">Joining the match…</h2>
+          <p id="joinText">Connecting to the host’s device. This can take a few seconds.</p>
+          <div id="joinBtns" class="form-actions hidden" style="justify-content:center;gap:10px">
+            <button class="btn btn-primary" type="button" onclick="retryJoin()">Try again</button>
+            <button class="btn" type="button" onclick="showPortal()">Home</button>
+          </div>
+        </div>
+      </section>
+
       <section id="portal" class="hidden">
         <div class="subsection-head" style="margin-top:0">
           <div><h2 class="section-heading" style="margin:0">Pick a game</h2><p class="section-subtitle">Share a link with friends, play, and settle your bet in person.</p></div>
@@ -4110,7 +4122,7 @@ window.HubNet = (function () {
       if (!busySince) { busySince = Date.now(); return; }
       if (Date.now() - busySince > 40000) { busySince = 0; busy = false; fxBusy = false; try { clearFx(); } catch (e) { } if (gameId) pollNow(true); }
     }, 3000);
-    function show(id) { ['gate', 'portal', 'lobby', 'room', 'chessView', 'ludoView', 't29View', 'monoView', 'ttView'].forEach(x => $(x).classList.toggle('hidden', x !== id)); document.body.classList.toggle('ludo-active', id === 'ludoView' || id === 'monoView' || id === 't29View' || id === 'chessView' || id === 'ttView' || id === 'sapView'); window.scrollTo(0, 0); }
+    function show(id) { ['gate', 'joining', 'portal', 'lobby', 'room', 'chessView', 'ludoView', 't29View', 'monoView', 'ttView'].forEach(x => $(x).classList.toggle('hidden', x !== id)); document.body.classList.toggle('ludo-active', id === 'ludoView' || id === 'monoView' || id === 't29View' || id === 'chessView' || id === 'ttView' || id === 'sapView'); window.scrollTo(0, 0); }
     // Fast mode: shorter dice and token animations (saved on this device).
     let fastFx = store.get('mgh_fast') === '1';
     const FXS = () => (fastFx ? 0.45 : 1);
@@ -4254,7 +4266,18 @@ window.HubNet = (function () {
     }
     // Keeps this device's player id (so its matches stay yours); only the name and avatar change.
     function logout() { stopPolling(); $('gateName').value = (profile && profile.name) || store.get('mgh_name'); renderAvatarPicker(); show('gate'); $('gateName').focus(); }
-    async function afterLogin() { if (pendingRoom) { const id = pendingRoom; pendingRoom = ''; await openRoom(id); } else showPortal(); }
+    async function afterLogin() { if (pendingRoom) { const id = pendingRoom; pendingRoom = ''; await openRoom(id, true); } else showPortal(); }
+    // Opening a match link: connecting to the host's device can take a while, so show that we are on it (and why it failed).
+    let joinId = '';
+    function showJoining(id, err) {
+      joinId = id;
+      $('joinIcon').textContent = err ? '📡' : '🔗';
+      $('joinTitle').textContent = err ? 'Could not join the match' : 'Joining the match…';
+      $('joinText').textContent = err ? err + (/Masud Gaming Hub/.test(err) ? '' : ' The host must have Masud Gaming Hub open, with internet on.') : 'Connecting to the host’s device. This can take a few seconds.';
+      $('joinBtns').classList.toggle('hidden', !err);
+      show('joining');
+    }
+    function retryJoin() { if (joinId) openRoom(joinId, true); }
 
     // ================= portal =================
     function showPortal() { stopPolling(); clearTimeout(botTimer); ttStop(); game = null; gameId = ''; ludo = null; busy = false; fxBusy = false; clearFx(); $('resultModal').classList.add('hidden'); show('portal'); loadHome(); }
@@ -4354,12 +4377,18 @@ window.HubNet = (function () {
     }
     document.addEventListener('visibilitychange', () => { if (!document.hidden && gameId) pollNow(false); });
     function mySeat(g) { g = g || game; if (!g) return -1; return g.players.findIndex(p => !p.bot && p.status === 'accepted' && String(p.email).toLowerCase() === meKey); }
-    async function openRoom(id) {
+    async function openRoom(id, fromLink) {
       stopPolling(); clearTimeout(botTimer); ttStop(); while (loading) await sleep(50);
       gameId = id; game = null; revision = 0; ludo = null; busy = false; fxBusy = false; seenChat = -1; chessSelected = null; chessFlipped = false; lastAlert = '';
-      setMessage('Loading...'); const ok = await pollNow(true);
-      if (!ok) { gameId = ''; showPortal(); return; } setMessage(''); if (gameId) startPolling();
+      if (fromLink) showJoining(id);
+      setMessage('Loading...'); lastPollError = ''; const ok = await pollNow(true);
+      if (!ok) {
+        if (fromLink && gameId === id) { gameId = ''; setMessage(''); showJoining(id, lastPollError || 'The host did not answer.'); return; }
+        gameId = ''; showPortal(); return;
+      }
+      setMessage(''); if (gameId) startPolling();
     }
+    let lastPollError = '';
     async function pollNow(force) {
       if (!gameId || loading || ((busy || fxBusy) && !force)) return false;
       loading = true; const requested = gameId;
@@ -4376,7 +4405,7 @@ window.HubNet = (function () {
         await applyGame(g);
         if (wasLobby && g.status === 'ACTIVE') { sfx.ding(); setMessage('The match has started! 🎉'); }
         return true;
-      } catch (e) { setMessage(e.message); return false; } finally { loading = false; }
+      } catch (e) { lastPollError = e.message; setMessage(e.message); return false; } finally { loading = false; }
     }
     async function applyGame(g) {
       game = g; gameStatus = g.status; revision = g.revision; mode = g.mode; settings = g.settings || {};
@@ -5676,6 +5705,7 @@ window.HubNet = (function () {
       HubNet.start();
       const saved = store.get('mgh_user');
       if (/^p[a-z0-9]{11}$/.test(saved) && store.get('mgh_name')) {
+        if (pendingRoom) showJoining(pendingRoom);
         try { await doLogin(saved, store.get('mgh_name'), store.get('mgh_avatar')); return afterLogin(); } catch (e) { setMessage(e.message); }
       }
       $('gateName').value = store.get('mgh_name'); show('gate'); $('gateName').focus();
