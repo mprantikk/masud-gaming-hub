@@ -1520,7 +1520,7 @@
       joinId = id;
       $('joinIcon').textContent = err ? '📡' : '🔗';
       $('joinTitle').textContent = err ? 'Could not join the match' : 'Joining the match…';
-      $('joinText').textContent = err ? err + (/Masud Gaming Hub/.test(err) ? '' : ' The host must have Masud Gaming Hub open, with internet on.') : 'Connecting to the host’s device. This can take a few seconds.';
+      $('joinText').textContent = err ? err + (/Masud Gaming Hub|\[ice/.test(err) ? '' : ' The host must have Masud Gaming Hub open, with internet on.') : 'Connecting to the host’s device. This can take a few seconds.';
       $('joinBtns').classList.toggle('hidden', !err);
       show('joining');
     }

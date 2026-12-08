@@ -43,14 +43,25 @@ window.HubNet = (function () {
   function status() { return { ready: !!(peer && peer.open), problem: problem, id: TAG }; }
   function emit() { const s = status(); listeners.forEach(fn => { try { fn(s); } catch (e) { /* ignore */ } }); }
 
+  /**
+   * How two devices find a way to each other. STUN finds a direct path; when the networks do not allow one (often on
+   * mobile data), a TURN server relays the traffic. Free public TURN servers come and go, so several are listed.
+   * A TURN server of your own (e.g. a free ExpressTURN or Metered account) can be added at the top of this list.
+   */
+  const ICE_SERVERS = [
+    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
+    { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
+    { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }
+  ];
   function peerOptions() {
     // Local testing only: ?peerserver=localhost:9000 uses a PeerJS server on this machine.
     const q = new URLSearchParams(location.search).get('peerserver');
     if (q && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { const [host, port] = q.split(':'); return { host: host, port: Number(port) || 9000, path: '/', secure: false, debug: 1 }; }
-    return { debug: 1 };
+    return { debug: 1, config: { iceServers: ICE_SERVERS } };
   }
   function startPeer() {
-    if (peer) return peerReady;
+    if (peer && !peer.destroyed) return peerReady;
+    peer = null;
     if (typeof window.Peer !== 'function' || !window.RTCPeerConnection) {
       problem = 'This browser cannot connect to friends (WebRTC is missing). Robot matches still work.';
       peerReady = Promise.reject(new Error(problem)); peerReady.catch(() => { }); emit(); return peerReady;
@@ -73,6 +84,36 @@ window.HubNet = (function () {
     peer.on('open', emit);
     return peerReady;
   }
+  // A phone or laptop that slept (or lost the internet) comes back online at once: reconnect to the connection server.
+  function wake() {
+    if (document.visibilityState === 'hidden' || !peer || /another tab/.test(problem)) return;
+    try {
+      if (peer.destroyed) { startPeer(); emit(); }
+      else if (peer.disconnected) peer.reconnect();
+    } catch (e) { /* ignore */ }
+  }
+  document.addEventListener('visibilitychange', wake);
+  window.addEventListener('online', wake);
+  setInterval(wake, 15000);
+
+  /** Why a connection did not open, from what WebRTC got to (shown to the player, with a short code for a screenshot). */
+  function watchIce(conn) {
+    const w = { ice: 'new', relay: false, remote: false };
+    const hook = () => {
+      const pc = conn.peerConnection; if (!pc) return false;
+      pc.addEventListener('iceconnectionstatechange', () => { w.ice = pc.iceConnectionState; });
+      pc.addEventListener('icecandidate', e => { if (e.candidate && / typ relay/.test(e.candidate.candidate)) w.relay = true; });
+      pc.addEventListener('signalingstatechange', () => { if (pc.remoteDescription) w.remote = true; });
+      return true;
+    };
+    if (!hook()) { let n = 0; const iv = setInterval(() => { if (hook() || ++n > 50) clearInterval(iv); }, 100); }
+    w.why = () => {
+      const code = ' [ice ' + w.ice + (w.remote ? ', answered' : '') + (w.relay ? ', relay' : ', no relay') + ']';
+      if (!w.remote) return 'The host’s device did not answer. Ask the host to keep Masud Gaming Hub open on the screen (not in the background), then try again.' + code;
+      return 'The two devices could not reach each other: the network (often mobile data or an office/school Wi-Fi) blocks a direct link. Try again, or put both devices on Wi-Fi.' + code;
+    };
+    return w;
+  }
 
   // ---- guest side: one connection per host ----
   const conns = {};
@@ -86,10 +127,10 @@ window.HubNet = (function () {
   function connTo(tag) {
     if (conns[tag]) return conns[tag].ready;
     const c = conns[tag] = { pending: {}, conn: null, fail: null };
-    c.ready = (peerReady || startPeer()).then(p => new Promise((resolve, reject) => {
+    c.ready = startPeer().then(p => new Promise((resolve, reject) => {
       c.fail = reject;
-      const conn = p.connect(PREFIX + tag, { reliable: true, serialization: 'json' });
-      const t = setTimeout(() => drop(tag, 'The host of this match is not answering. They need to have Masud Gaming Hub open.'), 15000);
+      const conn = p.connect(PREFIX + tag, { reliable: true, serialization: 'json' }), w = watchIce(conn);
+      const t = setTimeout(() => drop(tag, w.why()), 20000);
       conn.on('open', () => { clearTimeout(t); c.conn = conn; c.fail = null; resolve(c); });
       conn.on('data', m => {
         if (!m || m.t !== 'res' || !c.pending[m.id]) return;
@@ -165,7 +206,7 @@ window.HubNet = (function () {
     const retry = ms => { if (closed) return; clearTimeout(timer); timer = setTimeout(go, ms); };
     function go() {
       if (closed) return;
-      (peerReady || startPeer()).then(p => {
+      startPeer().then(p => {
         if (closed) return;
         const c = p.connect(PREFIX + tag, { reliable: false, serialization: 'json', metadata: { rt: 1 } });
         let gone = false;
