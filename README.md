@@ -23,7 +23,7 @@ A small multiplayer game portal for friends and family. It is one static web pag
 - Table Tennis, played live: 1 vs 1 or 2 vs 2 doubles, 1 game or best of 3 / 5, robots for empty seats. Each player sees the table from their own end; drag (or use the arrow keys) to move the paddle, swipe as you hit for pace and direction, tap to serve. Partners take turns in doubles. A player who stops moving for 8 seconds gets a robot until they move again
 - Optional "bet" note (just text, no money)
 - Match creator can let a robot play for a player who is not moving
-- Fast mode for shorter animations
+- Fast mode for shorter animations.
 
 ## Project layout
 
