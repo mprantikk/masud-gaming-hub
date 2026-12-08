@@ -5,6 +5,7 @@
  *   src/platform.js + src/engine/*.js   the game engine, wrapped in one function scope -> window.HubEngine
  *   src/net.js            routes each call to this device or to the match host -> window.HubNet
  *   src/tt.js             table tennis physics and rally rules -> window.TTPhys
+ *   src/brand/*           the MP logo and app icons, put in as data: URLs where the page says @BRAND_LOGO@ etc.
  * Usage: node tools/build.js         (writes docs/index.html)
  *        node tools/build.js --check (fails if docs/index.html is out of date)
  */
@@ -26,7 +27,9 @@ function build() {
   const app = rd('src/app.html');
   if (app.indexOf('<!-- @ENGINE -->') === -1) throw new Error('src/app.html has no <!-- @ENGINE --> line');
   for (const s of [engine, rd('src/net.js'), rd('src/tt.js'), peer]) if (/<\/script/i.test(s)) throw new Error('A script contains </script>');
-  return app.replace('<!-- @ENGINE -->', () => block);
+  const data = (f, type) => 'data:' + type + ';base64,' + fs.readFileSync(path.join(root, 'src/brand', f)).toString('base64');
+  const brand = { '@BRAND_LOGO@': data('mp-logo.svg', 'image/svg+xml'), '@BRAND_ICON@': data('mp-app-icon.svg', 'image/svg+xml'), '@BRAND_TOUCH@': data('mp-apple-touch.png', 'image/png') };
+  return app.replace('<!-- @ENGINE -->', () => block).replace(/@BRAND_[A-Z]+@/g, k => { if (!brand[k]) throw new Error('Unknown ' + k); return brand[k]; });
 }
 
 if (require.main === module) {
