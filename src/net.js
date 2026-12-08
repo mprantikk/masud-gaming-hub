@@ -44,14 +44,16 @@ window.HubNet = (function () {
   function emit() { const s = status(); listeners.forEach(fn => { try { fn(s); } catch (e) { /* ignore */ } }); }
 
   /**
-   * How two devices find a way to each other. STUN finds a direct path; when the networks do not allow one (often on
-   * mobile data), a TURN server relays the traffic. Free public TURN servers come and go, so several are listed.
-   * A TURN server of your own (e.g. a free ExpressTURN or Metered account) can be added at the top of this list.
+   * How two devices find a way to each other. STUN finds a direct path; when the networks do not allow one (mobile data,
+   * office Wi-Fi), a TURN server relays the traffic. The Metered relay is this site's own (free plan, 500 MB a month);
+   * it also listens on port 443 (TCP and TLS), which strict networks leave open. PeerJS's public relay is a fallback.
    */
+  const METERED = { username: 'ec869db38574058243303cf7', credential: '1mq3PpAF5idBAhOs' };
   const ICE_SERVERS = [
-    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
-    { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
-    { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }
+    { urls: ['stun:stun.relay.metered.ca:80', 'stun:stun.l.google.com:19302'] },
+    { urls: ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp', 'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'],
+      username: METERED.username, credential: METERED.credential },
+    { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }
   ];
   function peerOptions() {
     // Local testing only: ?peerserver=localhost:9000 uses a PeerJS server on this machine.
