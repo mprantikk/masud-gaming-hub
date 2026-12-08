@@ -1,3 +1,5 @@
+<p align="right"><a href="https://mprantikk.github.io/"><img src=".github/mp-mark.svg" alt="MP logo, Masud Parvej" height="36"></a></p>
+
 # Masud Gaming Hub 🎲
 
 A small multiplayer game portal for friends and family. It is one static web page on **GitHub Pages**: no server to run, no database, no account, nothing to install.
