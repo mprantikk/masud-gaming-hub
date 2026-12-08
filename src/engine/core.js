@@ -362,7 +362,7 @@ function newId_() { return (CONFIG.HOST_TAG ? CONFIG.HOST_TAG + '-' : '') + 'g' 
 function gameTitle_(g) { return ({ ludo: 'Ludo', chess: 'Chess', t29: 'Twenty-Nine (29)', mono: 'Monopoly', tt: 'Table Tennis' }[g.type] || 'a game') + (g.mode === 'TEAM' ? ' (2v2 teams)' : g.mode === 'QUICK' ? ' (quick)' : ''); }
 
 /**
- * opts: { type:'ludo'|'chess'|'t29'|'mono'|'tt', mode:'CLASSIC'|'QUICK'|'TEAM', playerCount, bet, bestOf (tt: 1, 3 or 5),
+ * opts: { type:'ludo'|'chess'|'t29'|'mono'|'tt', mode:'CLASSIC'|'QUICK'|'TEAM', playerCount, bet, bestOf (tt: 1, 3 or 5), level (tt robots: 1 easy, 2 medium, 3 hard),
  *         slots:[ {email,name} | {bot:true} | {open:true} ... ] }   (slots = the seats after yours, in seat order)
  * TEAM mode seat order: you (red), opponent 1 (green), your teammate (yellow), opponent 2 (blue).
  * An invited seat waits for that player to join; an open seat is taken by whoever opens the match link first.
@@ -397,7 +397,7 @@ function createRoom(email, opts) {
     }
     const g = { id: newId_(), type: type, mode: mode, status: 'LOBBY', bet: clean_(opts.bet, CONFIG.MAX_BET_CHARS), createdBy: me.email, players: players, state: {},
       settings: { playerCount: count, hints: type === 'chess' && !!opts.hints }, chat: [], result: '', revision: 1, createdAt: nowMs_(), updatedAt: nowMs_() };
-    if (type === 'tt') g.settings.bestOf = ttBestOf_(opts.bestOf);
+    if (type === 'tt') { g.settings.bestOf = ttBestOf_(opts.bestOf); g.settings.level = ttLevel_(opts.level); }
     saveGame_(g, false);
     maybeAutoStart_(g);
     return { ok: true, id: g.id };
@@ -535,7 +535,7 @@ function rematch(email, id) {
     });
     const g = { id: newId_(), type: old.type, mode: old.mode, status: 'LOBBY', bet: old.bet, createdBy: me.email, players: players, state: {},
       settings: { playerCount: players.length, hints: !!(old && old.settings && old.settings.hints) }, chat: [], result: '', revision: 1, createdAt: nowMs_(), updatedAt: nowMs_() };
-    if (old.type === 'tt') g.settings.bestOf = ttBestOf_(old.settings && old.settings.bestOf);
+    if (old.type === 'tt') { g.settings.bestOf = ttBestOf_(old.settings && old.settings.bestOf); g.settings.level = ttLevel_(old.settings && old.settings.level); }
     saveGame_(g, false);
     maybeAutoStart_(g);
     return { ok: true, id: g.id };
@@ -1068,6 +1068,7 @@ function botChoose_(state, color) {
 // Seats: team = seat % 2 (1v1: seat 0 vs seat 1; 2v2: seats 0+2 vs seats 1+3).
 // ----------------------------------------------------------------------------
 function ttBestOf_(v) { v = Number(v); return v === 3 || v === 5 ? v : 1; }
+function ttLevel_(v) { v = Number(v); return v === 1 || v === 3 ? v : 2; }
 function ttInit_(n, bestOf) {
   const st = { n: n, bestOf: ttBestOf_(bestOf), target: 11, score: [0, 0], games: [0, 0], gi: 0, seq: 0, phase: 'play', winnerTeam: -1, last: null };
   ttServe_(st);

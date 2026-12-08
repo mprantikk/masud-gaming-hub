@@ -19,81 +19,156 @@
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const teamOf = s => s % 2;
   const dirOf = team => (team === 0 ? 1 : -1);        // the way this team's shots travel along y
-  const ball = (x, y, z, vx, vy, vz) => ({ x: x, y: y, z: z, vx: vx || 0, vy: vy || 0, vz: vz || 0 });
-  const copyBall = b => ({ x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz });
+  // ts: topspin (+) / backspin (-), -1..1, relative to the way the ball travels. ss: sidespin, -1..1, curves the ball along +x.
+  // bh / sm: the last hit was a backhand / a smash (only for the label on screen).
+  const ball = (x, y, z, vx, vy, vz, ts, ss, bh, sm) => ({ x: x, y: y, z: z, vx: vx || 0, vy: vy || 0, vz: vz || 0, ts: ts || 0, ss: ss || 0, bh: bh ? 1 : 0, sm: sm ? 1 : 0 });
+  const copyBall = b => ({ x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz, ts: b.ts || 0, ss: b.ss || 0, bh: b.bh || 0, sm: b.sm || 0 });
+  /** The ball as an array (for messages) and back: ball.apply(null, arr). */
+  const r4 = v => Math.round(v * 1e4) / 1e4;
+  const ballArr = b => [r4(b.x), r4(b.y), r4(b.z), r4(b.vx), r4(b.vy), r4(b.vz), r4(b.ts || 0), r4(b.ss || 0), b.bh ? 1 : 0, b.sm ? 1 : 0];
+  const KS = 1.4;                                                       // sideways pull of full sidespin (m/s²)
+  /** Topspin pulls the ball down sooner (it dips), backspin holds it up (it floats). */
+  const gOf = ts => C.G + (ts > 0 ? 2.6 * ts : 1.8 * ts);
+  const gEff = b => gOf(b.ts || 0), axOf = b => KS * (b.ss || 0);
 
-  function move(b, t) { b.x += b.vx * t; b.y += b.vy * t; b.z += b.vz * t - C.G * t * t / 2; b.vz -= C.G * t; }
+  function move(b, t) {
+    const g = gEff(b), a = axOf(b);
+    b.x += b.vx * t + a * t * t / 2; b.vx += a * t;
+    b.y += b.vy * t; b.z += b.vz * t - g * t * t / 2; b.vz -= g * t;
+  }
   /** Time until the ball comes down to height z0 (null if it never does). */
   function timeToZ(b, z0) {
-    const d = b.vz * b.vz + 2 * C.G * (b.z - z0); if (d < 0) return null;
-    const t = (b.vz + Math.sqrt(d)) / C.G; return t > 1e-9 ? t : null;
+    const g = gEff(b), d = b.vz * b.vz + 2 * g * (b.z - z0); if (d < 0) return null;
+    const t = (b.vz + Math.sqrt(d)) / g; return t > 1e-9 ? t : null;
+  }
+  /** What a table bounce does: topspin kicks forward and low, backspin checks up; sidespin kicks sideways. Spin wears off. */
+  function bounce(b) {
+    const ts = b.ts || 0;
+    b.z = 0; b.vz = -b.vz * C.E * (1 - 0.12 * ts);
+    b.vy *= ts > 0 ? 1 + 0.15 * ts : 1 + 0.25 * ts;
+    b.vx += 0.3 * (b.ss || 0);
+    b.ts = ts * 0.6; b.ss = (b.ss || 0) * 0.6;
   }
 
-  /** Moves the ball by dt seconds (exact flight under gravity) and reports table bounces, net hits and floor hits in ev. */
+  /** Moves the ball by dt seconds (exact flight under gravity and spin) and reports table bounces, net hits and floor hits in ev. */
   function adv(b, dt, ev) {
     let left = dt;
     for (let guard = 0; left > 1e-9 && guard < 6; guard++) {
       let t = left, hit = '';
+      const g = gEff(b), a = axOf(b), xAt = tt => b.x + b.vx * tt + a * tt * tt / 2;
       if (b.z < 1e-6 && b.z > -1e-6 && b.vz < 0 && Math.abs(b.x) <= C.HW && Math.abs(b.y) <= C.HL) { t = 0; hit = 'table'; }   // landed exactly at the end of the last step
       else if (b.z >= -1e-6) {
         const tz = timeToZ(b, 0);
-        if (tz !== null && tz <= t) { const x = b.x + b.vx * tz, y = b.y + b.vy * tz; if (Math.abs(x) <= C.HW && Math.abs(y) <= C.HL) { t = tz; hit = 'table'; } }
+        if (tz !== null && tz <= t) { const x = xAt(tz), y = b.y + b.vy * tz; if (Math.abs(x) <= C.HW && Math.abs(y) <= C.HL) { t = tz; hit = 'table'; } }
       }
       if (b.vy !== 0 && b.y * b.vy <= 0) {   // moving towards the net (or exactly on its line)
         const tn = -b.y / b.vy;
         if (tn >= 0 && tn <= t) {
-          const zn = b.z + b.vz * tn - C.G * tn * tn / 2, xn = b.x + b.vx * tn;
+          const zn = b.z + b.vz * tn - g * tn * tn / 2, xn = xAt(tn);
           if (zn < C.NET && zn > -0.03 && Math.abs(xn) <= C.HW + C.POST) { t = tn; hit = 'net'; }
         }
       }
       if (!hit && b.z > C.FLOOR) { const tf = timeToZ(b, C.FLOOR); if (tf !== null && tf <= t) { t = tf; hit = 'floor'; } }
       move(b, t); left -= t;
-      if (hit === 'table') { b.z = 0; b.vz = -b.vz * C.E; ev.push({ k: 'bounce', side: b.y < 0 ? 0 : 1 }); }
-      else if (hit === 'net') { const back = b.vy > 0 ? -1 : 1; b.y = back * 0.012; b.vy = back * Math.abs(b.vy) * 0.12; b.vx *= 0.3; b.vz = Math.min(b.vz, 0) * 0.3; ev.push({ k: 'net' }); }
-      else if (hit === 'floor') { b.z = C.FLOOR; b.vz = Math.abs(b.vz) * 0.45; b.vx *= 0.6; b.vy *= 0.6; if (b.vz < 0.35) b.vz = 0; ev.push({ k: 'floor' }); }
-      if (b.z < C.FLOOR) { b.z = C.FLOOR; if (b.vz < 0) b.vz = 0; b.vx *= 0.98; b.vy *= 0.98; }
+      if (hit === 'table') { bounce(b); ev.push({ k: 'bounce', side: b.y < 0 ? 0 : 1 }); }
+      else if (hit === 'net') { const back = b.vy > 0 ? -1 : 1; b.y = back * 0.012; b.vy = back * Math.abs(b.vy) * 0.12; b.vx *= 0.3; b.vz = Math.min(b.vz, 0) * 0.3; b.ts = 0; b.ss = 0; ev.push({ k: 'net' }); }
+      else if (hit === 'floor') { b.z = C.FLOOR; b.vz = Math.abs(b.vz) * 0.45; b.vx *= 0.6; b.vy *= 0.6; b.ts = 0; b.ss = 0; if (b.vz < 0.35) b.vz = 0; ev.push({ k: 'floor' }); }
+      if (b.z < C.FLOOR) { b.z = C.FLOOR; if (b.vz < 0) b.vz = 0; b.vx *= 0.98; b.vy *= 0.98; b.ts = 0; b.ss = 0; }
     }
   }
 
   // ---------------------------------------------------------------- shots
-  function solve(b, tx, ty, T) { return { vx: (tx - b.x) / T, vy: (ty - b.y) / T, vz: (C.G * T * T / 2 - b.z) / T }; }
-  function netZ(b, v) { if (!v.vy) return 9; const tn = -b.y / v.vy; return tn <= 0 ? 9 : b.z + v.vz * tn - C.G * tn * tn / 2; }
-  /** A ball from where b is that lands on (tx, ty) at about `speed` m/s, lifted until it clears the net. */
-  function aimShot(b, tx, ty, speed) {
-    const d = Math.hypot(tx - b.x, ty - b.y);
-    let T = clamp(d / speed, 0.3, 1.4), v = solve(b, tx, ty, T);
-    for (let i = 0; i < 40 && netZ(b, v) < C.NET + 0.035; i++) { T += 0.03; v = solve(b, tx, ty, T); }
-    return ball(b.x, b.y, b.z, v.vx, v.vy, v.vz);
+  function solve(b, tx, ty, T, g, a) { return { vx: (tx - b.x - a * T * T / 2) / T, vy: (ty - b.y) / T, vz: (g * T * T / 2 - b.z) / T }; }
+  function netZ(b, v, g) { if (!v.vy) return 9; const tn = -b.y / v.vy; return tn <= 0 ? 9 : b.z + v.vz * tn - g * tn * tn / 2; }
+  /** A ball from where b is that lands on (tx, ty) at about `speed` m/s with spin ts/ss, lifted until it clears the net. */
+  function aimShot(b, tx, ty, speed, ts, ss) {
+    ts = clamp(ts || 0, -1, 1); ss = clamp(ss || 0, -1, 1);
+    const g = gOf(ts), a = KS * ss, d = Math.hypot(tx - b.x, ty - b.y);
+    let T = clamp(d / speed, 0.3, 1.4), v = solve(b, tx, ty, T, g, a);
+    for (let i = 0; i < 40 && netZ(b, v, g) < C.NET + 0.035; i++) { T += 0.03; v = solve(b, tx, ty, T, g, a); }
+    return ball(b.x, b.y, b.z, v.vx, v.vy, v.vz, ts, ss);
+  }
+  /** Is the ball on the backhand side of this paddle? (Everyone plays right-handed: the backhand is on your left.) */
+  function onBackhand(b, pad, team) { return (b.x - pad.x) * dirOf(team) < 0; }
+  /**
+   * How a player's paddle meets ball b (the swipe at the moment of the hit):
+   *  - swipe towards the net: a drive with topspin, harder = faster, deeper and more topspin (a smash on a high ball);
+   *  - pull the paddle back towards you: a chop with backspin;
+   *  - hold still: a block;
+   *  - swipe sideways: aims that way and adds sidespin.
+   * Where the ball touches the paddle also aims it (a ball on the paddle's edge can fly wide).
+   * comp says how well the shot deals with the spin already on the ball: lift a chop with topspin, block or chop a topspin ball.
+   */
+  function shotParams(b, pad, team) {
+    const dir = dirOf(team), off = clamp((b.x - pad.x) / C.REACH, -1.2, 1.2), bh = onBackhand(b, pad, team), fwd = pad.vy * dir;
+    let p = 0, chop = 0, ts = 0.1;
+    if (fwd > 0.4) { p = clamp((fwd - 0.4) / 3.2, 0, 1); ts = 0.15 + 0.75 * p; }
+    else if (fwd < -0.4) { chop = clamp((-fwd - 0.4) / 2.4, 0, 1); ts = -(0.35 + 0.65 * chop); }
+    if (bh) { p *= 0.9; ts *= ts > 0 ? 0.85 : 1.15; }   // a backhand drive is a little softer, a backhand chop cuts more
+    let tx = off * 0.45 + clamp(pad.vx * 0.13, -0.4, 0.4);
+    const edge = Math.abs(off) - 0.82; if (edge > 0) tx += Math.sign(off) * edge * 1.8;
+    const comp = (b.ts || 0) < 0 ? clamp(Math.max(p * 1.6, chop * 0.85), 0, 1) : clamp(1 - p * 1.1 + chop, 0, 1);
+    return { tx: tx, p: p, chop: chop, ts: clamp(ts, -1, 1), ss: clamp(pad.vx / 2.5, -1, 1) * 0.9, comp: comp, bh: bh };
   }
   /**
-   * The return when `team`'s paddle meets ball b. Where the ball touches the paddle and a sideways swipe choose the
-   * direction (a ball on the paddle's edge can fly wide); swiping towards the net adds pace and depth.
-   * aim = { tx, p } (robots) skips the paddle and plays to tx with power p (0..1).
+   * The return when `team`'s paddle meets ball b. aim = { tx, p, chop, ts, ss, comp, bh } (robots) skips the paddle.
+   * Spin left on the incoming ball that the shot does not deal with (1 - comp) throws it off: topspin pops it up and long,
+   * backspin drops it into the net. Incoming sidespin pushes it sideways.
    */
   function returnShot(b, pad, team, aim) {
-    const dir = dirOf(team); let tx, p;
-    if (aim) { tx = aim.tx; p = clamp(aim.p, 0, 1); }
-    else {
-      const off = clamp((b.x - pad.x) / C.REACH, -1.2, 1.2);
-      p = clamp((pad.vy * dir - 0.4) / 3.2, 0, 1);
-      tx = off * 0.45 + clamp(pad.vx * 0.13, -0.4, 0.4);
-      const edge = Math.abs(off) - 0.82; if (edge > 0) tx += Math.sign(off) * edge * 1.8;
-    }
-    return aimShot(b, tx, dir * (0.55 + 0.6 * p), 3.1 + 3.6 * p);
+    const dir = dirOf(team), a = aim || shotParams(b, pad, team), comp = clamp(a.comp == null ? 1 : a.comp, 0, 1);
+    const p = clamp(a.p || 0, 0, 1), chop = clamp(a.chop || 0, 0, 1);
+    let ty, sp, ts = a.ts == null ? 0.15 + 0.75 * p : a.ts, sm = 0;
+    if (chop > 0) { ty = 0.6 + 0.35 * chop; sp = 2.7; }
+    else { ty = 0.55 + 0.6 * p; sp = 3.1 + 3.6 * p; if (p > 0.8 && b.z > 0.25) { sp += 0.8; ts = Math.min(ts, 0.5); sm = 1; } }   // smash
+    const tin = (b.ts || 0) * (1 - comp), tx = a.tx + 0.25 * (b.ss || 0) * (1 - comp);
+    const out = aimShot(b, tx, dir * ty, sp, ts, a.ss);
+    out.vz += 1.1 * tin; out.bh = a.bh ? 1 : 0; out.sm = sm;
+    return out;
   }
-  /** A serve from behind the server's end: it bounces on the server's half first, then on the other half. aimX -1..1, power 0..1. */
-  function serveShot(pad, team, aimX, power) {
+  /**
+   * A serve from behind the server's end: it bounces on the server's half first, then on the other half.
+   * aimX -1..1, power 0..1, ts/ss spin (-1..1). The flight is worked out backwards through the first bounce, spin and all.
+   */
+  function serveShot(pad, team, aimX, power, ts, ss) {
     const dir = dirOf(team), p = clamp(power || 0, 0, 1);
+    ts = clamp(ts || 0, -1, 1); ss = clamp(ss || 0, -1, 1);
     const sx = clamp(pad.x, -0.85, 0.85), sy = -dir * clamp(Math.abs(pad.y), C.HL + 0.05, 1.6);
-    const P2x = clamp(aimX || 0, -1, 1) * 0.55, P2y = dir * (0.7 + 0.45 * p), P1y = -dir * 0.8;
-    let T2 = 0.6 - 0.12 * p, vy = 0, vz2 = 0;
-    for (let i = 0; i < 30; i++, T2 += 0.03) {
-      vy = (P2y - P1y) / T2; vz2 = C.G * T2 / 2;
-      const tn = -P1y / vy; if (vz2 * tn - C.G * tn * tn / 2 >= C.NET + 0.04) break;
+    let P2x = clamp(aimX || 0, -1, 1) * 0.55; const P2y = dir * (0.7 + 0.45 * p), P1y = -dir * 0.8;
+    const g1 = gOf(ts), g2 = gOf(ts * 0.6), fy = ts > 0 ? 1 + 0.15 * ts : 1 + 0.25 * ts, ez = C.E * (1 - 0.12 * ts);
+    let T2 = 0.6 - 0.12 * p, vy = 0, vz2 = 0, T1 = 0, vzPre = 0, z0 = 0;
+    for (let i = 0; i < 40; i++, T2 += 0.03) {
+      vy = (P2y - P1y) / T2; vz2 = g2 * T2 / 2;
+      vzPre = -vz2 / ez; T1 = (P1y - sy) / (vy / fy);
+      z0 = -vzPre * T1 - g1 * T1 * T1 / 2;
+      const tn = -P1y / vy; if (vz2 * tn - g2 * tn * tn / 2 >= C.NET + 0.04 && z0 >= 0.08) break;
     }
-    const T1 = (P1y - sy) / vy, P1x = (sx * T2 + P2x * T1) / (T1 + T2);
-    const vzPre = -vz2 / C.E, vz0 = vzPre + C.G * T1, z0 = -vz0 * T1 + C.G * T1 * T1 / 2;
-    return ball(sx, sy, z0, (P1x - sx) / T1, vy, vz0);
+    const a1 = KS * ss, a2 = KS * ss * 0.6;
+    const vxFor = tx => (tx - sx - a1 * T1 * T1 / 2 - (a1 * T1 + 0.3 * ss) * T2 - a2 * T2 * T2 / 2) / (T1 + T2);
+    let vx0 = vxFor(P2x);
+    const P1x = sx + vx0 * T1 + a1 * T1 * T1 / 2, over = Math.abs(P1x) - 0.66;
+    if (over > 0) vx0 = vxFor(clamp(P2x - Math.sign(P1x) * over * (T1 + T2) / T1, -0.7, 0.7));   // keep the first bounce on the table
+    return ball(sx, sy, z0, vx0, vy / fy, vzPre + g1 * T1, ts, ss);
+  }
+  /**
+   * A serve from a swipe (vx sideways, fwd towards the net, both m/s; a tap is 0, 0): a forward swipe serves longer with
+   * topspin, pulling back serves short with backspin, a sideways swipe aims that way and adds sidespin.
+   */
+  function serveFromSwipe(vx, fwd) {
+    const aim = clamp(vx / 1.6, -1, 1), ss = clamp(vx / 2.5, -1, 1) * 0.8;
+    if (fwd < -0.3) return { aim: aim, pow: 0.1, ts: -(0.3 + 0.6 * clamp((-fwd - 0.3) / 2, 0, 1)), ss: ss };
+    const pow = clamp((fwd - 0.3) / 2.5, 0, 1);
+    return { aim: aim, pow: pow, ts: fwd > 0.3 ? 0.2 + 0.6 * pow : 0, ss: ss };
+  }
+  /** A short name for the shot that made ball b, for the screen ('' for a plain one). */
+  function shotName(b) {
+    const ts = b.ts || 0, ss = b.ss || 0;
+    let n = '';
+    if (b.sm) n = 'Smash';
+    else if (ts < -0.3) n = 'Chop';
+    else if (ts > 0.5) n = 'Topspin';
+    else if (Math.abs(ss) > 0.45) n = 'Sidespin';
+    return n && b.bh ? 'Backhand ' + n.toLowerCase() : n;
   }
   function canHit(b, pad) { return Math.abs(b.x - pad.x) <= C.REACH && b.z >= -0.12 && b.z <= 0.85; }
   /** Did the ball just pass the paddle's plane on its way to `team`'s end? */
@@ -211,36 +286,55 @@
     for (let i = 0; i < 300; i++) { const py = b.y; adv(b, C.STEP, ev); if (crossed(py, b, planeY, team)) return { x: b.x, z: b.z }; if (b.z <= C.FLOOR) return null; }
     return null;
   }
+  /**
+   * Robot levels. sp paddle speed; r0 + r1·rnd reaction time; err / big how badly it reads the ball and how often it
+   * misreads it a lot; tx how close to the side lines it aims; p0 + p1·rnd its normal power; smash / chop how often it
+   * smashes a high ball / chops a low one; top its topspin; ss its sidespin; comp how well it handles your spin.
+   */
+  const LEVELS = {
+    1: { sp: 1.6, r0: 0.18, r1: 0.2, err: 0.4, big: 0.28, tx: 0.45, p0: 0.05, p1: 0.35, smash: 0.2, chop: 0, top: 0.3, ss: 0.1, comp: 0.3 },
+    2: { sp: 2.1, r0: 0.1, r1: 0.16, err: 0.3, big: 0.16, tx: 0.6, p0: 0.15, p1: 0.55, smash: 0.5, chop: 0.15, top: 0.6, ss: 0.35, comp: 0.6 },
+    3: { sp: 2.6, r0: 0.06, r1: 0.1, err: 0.24, big: 0.1, tx: 0.66, p0: 0.3, p1: 0.55, smash: 0.8, chop: 0.22, top: 0.85, ss: 0.6, comp: 0.9 }
+  };
+  /** io.level (1 easy, 2 medium, 3 hard) for every robot, or io.levelOf(seat) for each one. */
+  function levelOf(io, s) { return LEVELS[io.levelOf ? io.levelOf(s) : io.level] || LEVELS[2]; }
   function botMove(R, s, dt, io) {
-    const p = R.pads[s], team = teamOf(s), home = homePad(R.n, s);
+    const p = R.pads[s], team = teamOf(s), home = homePad(R.n, s), L = levelOf(io, s);
     const bt = R.bot[s] || (R.bot[s] = { key: '', err: 0, react: 0.15, pred: null });
     let tx = home.x;
     if (R.ph === 'rally' && R.next === s && R.hTeam !== team) {
       const key = R.rid + ':' + R.hits;
       if (bt.key !== key) {   // a robot reads the ball a little late and sometimes badly: that is how it loses points
-        const lvl = io.level || 1;
-        bt.key = key; bt.react = 0.1 + io.rnd() * 0.16 / lvl; bt.err = (io.rnd() - 0.5) * 0.3;
-        if (io.rnd() < 0.16 / lvl) bt.err += (io.rnd() < 0.5 ? -1 : 1) * (0.2 + io.rnd() * 0.15);
+        bt.key = key; bt.react = L.r0 + io.rnd() * L.r1; bt.err = (io.rnd() - 0.5) * L.err;
+        if (io.rnd() < L.big) bt.err += (io.rnd() < 0.5 ? -1 : 1) * (0.2 + io.rnd() * 0.15);
         bt.pred = predictCross(R.b, p.y, team);
       }
       tx = R.t - R.lastHitAt > bt.react && bt.pred ? bt.pred.x + bt.err : p.x;
     } else if (R.ph === 'rally' && R.n === 4 && R.next === s) tx = R.b.x * 0.6;   // my turn next: get behind the ball
-    const sp = 2.1 * (io.level || 1), mx = clamp(tx - p.x, -sp * dt, sp * dt), my = clamp(home.y - p.y, -1.2 * dt, 1.2 * dt);
+    const sp = L.sp, mx = clamp(tx - p.x, -sp * dt, sp * dt), my = clamp(home.y - p.y, -1.2 * dt, 1.2 * dt);
     p.x += mx; p.y += my; p.vx = mx / dt; p.vy = my / dt;
   }
   function botAim(R, s, io) {
-    const smash = R.b.z > 0.3 && io.rnd() < 0.5;
-    return { tx: (io.rnd() * 2 - 1) * 0.62, p: smash ? 0.75 + io.rnd() * 0.25 : 0.15 + io.rnd() * 0.55 };
+    const L = levelOf(io, s), b = R.b, team = teamOf(s), bh = onBackhand(b, R.pads[s], team);
+    const tx = (io.rnd() * 2 - 1) * L.tx, comp = clamp(L.comp + (io.rnd() - 0.5) * 0.3, 0, 1);
+    if (b.z < 0.3 && io.rnd() < L.chop) {
+      const chop = 0.4 + io.rnd() * 0.6;
+      return { tx: tx, p: 0, chop: chop, ts: -(0.35 + 0.65 * chop), ss: (io.rnd() * 2 - 1) * L.ss * 0.5, comp: comp, bh: bh };
+    }
+    const p = b.z > 0.3 && io.rnd() < L.smash ? 0.82 + io.rnd() * 0.18 : L.p0 + io.rnd() * L.p1;
+    return { tx: tx, p: p, chop: 0, ts: 0.1 + p * L.top, ss: (io.rnd() * 2 - 1) * L.ss, comp: comp, bh: bh };
   }
-  function botServe(R, io) { return serveShot(R.pads[R.srv], teamOf(R.srv), io.rnd() * 2 - 1, io.rnd() * 0.6); }
+  function botServe(R, io) {
+    const L = levelOf(io, R.srv);
+    return serveShot(R.pads[R.srv], teamOf(R.srv), io.rnd() * 2 - 1, io.rnd() * 0.6, (io.rnd() * 2 - 1) * L.top * 0.8, (io.rnd() * 2 - 1) * L.ss);
+  }
 
   // ---------------------------------------------------------------- guests
-  const r4 = v => Math.round(v * 1e4) / 1e4;
   /** What the host sends to the guests (about 30 times a second). */
   function snap(R) {
     const b = R.b;
     return { ph: R.ph, rid: R.rid, hits: R.hits, nx: R.next, srv: R.srv, hm: R.hTeam, bc: R.bc.slice(), sv: R.serve ? 1 : 0, sb: R.sb,
-      b: [r4(b.x), r4(b.y), r4(b.z), r4(b.vx), r4(b.vy), r4(b.vz)], p: R.pads.map(p => [r4(p.x), r4(p.y)]), wt: R.wt, why: R.why };
+      b: ballArr(b), p: R.pads.map(p => [r4(p.x), r4(p.y)]), wt: R.wt, why: R.why };
   }
   function fromSnap(S) {
     return { ph: S.ph, rid: S.rid, hits: S.hits, nx: S.nx, srv: S.srv, hm: S.hm, bc: (S.bc || [0, 0]).slice(), sv: S.sv, sb: S.sb,
@@ -268,7 +362,7 @@
           L.tried = true;
           if (L.bc[team] >= 1 && canHit(L.b, me.pad)) {
             L.b = returnShot(L.b, me.pad, team); L.hits++; L.hm = team; L.bc = [0, 0]; L.sv = 0; L.nx = -1; L.tried = false;
-            out.push({ k: 'hit', seat: me.seat, mine: true, prev: L.hits - 1, b: [L.b.x, L.b.y, L.b.z, L.b.vx, L.b.vy, L.b.vz] });
+            out.push({ k: 'hit', seat: me.seat, mine: true, prev: L.hits - 1, b: ballArr(L.b) });
           } else out.push({ k: 'miss', seat: me.seat, mine: true });
         }
       }
@@ -276,11 +370,11 @@
     return out;
   }
   /** My serve as a guest: returns the ball to send to the host (or null if it is not my serve). */
-  function localServe(L, me, aimX, power) {
+  function localServe(L, me, aimX, power, ts, ss) {
     if (L.ph !== 'serve' || L.srv !== me.seat) return null;
-    const team = teamOf(me.seat), b = serveShot(me.pad, team, aimX, power);
+    const team = teamOf(me.seat), b = serveShot(me.pad, team, aimX, power, ts, ss);
     L.ph = 'rally'; L.b = b; L.sv = 1; L.sb = 0; L.hm = team; L.hits = 1; L.bc = [0, 0]; L.nx = -1; L.tried = false;
-    return [b.x, b.y, b.z, b.vx, b.vy, b.vz];
+    return ballArr(b);
   }
   /**
    * A new update from the host, `age` seconds old. Returns the guest's new copy (moved forward to "now") and the events
@@ -295,8 +389,9 @@
   }
 
   const api = { C: C, teamOf: teamOf, dirOf: dirOf, ball: ball, copyBall: copyBall, adv: adv, aimShot: aimShot, returnShot: returnShot, serveShot: serveShot,
+    shotParams: shotParams, serveFromSwipe: serveFromSwipe, shotName: shotName, onBackhand: onBackhand, gOf: gOf, ballArr: ballArr, LEVELS: LEVELS,
     canHit: canHit, crossed: crossed, clampView: clampView, homePad: homePad, newRally: newRally, newPoint: newPoint, holdBall: holdBall,
     startServe: startServe, tick: tick, stepRally: stepRally, remoteHit: remoteHit, remoteServe: remoteServe, predictCross: predictCross,
-    botServe: botServe, snap: snap, fromSnap: fromSnap, localStep: localStep, localServe: localServe, reconcile: reconcile };
+    botServe: botServe, botAim: botAim, snap: snap, fromSnap: fromSnap, localStep: localStep, localServe: localServe, reconcile: reconcile };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TTPhys = api;
 })(typeof window !== 'undefined' ? window : this);

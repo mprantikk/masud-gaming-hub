@@ -44,6 +44,9 @@ const eq = (a, b, m) => assert.strictEqual(JSON.stringify(a), JSON.stringify(b),
   assert.strictEqual(g.status, 'FINISHED'); assert(/A won 11-0/.test(g.result), g.result);
   const d = api.createRoom('h@x.com', { type: 'tt', mode: 'TEAM', bestOf: 3, slots: [{ bot: true }, { bot: true }, { bot: true }] });
   g = ctx.must_(d.id); assert.strictEqual(g.status, 'ACTIVE'); assert.strictEqual(g.players.length, 4); assert.strictEqual(g.state.bestOf, 3);
+  assert.strictEqual(g.settings.level, 2, 'robots are medium unless chosen');
+  const hard = api.createRoom('h@x.com', { type: 'tt', mode: 'CLASSIC', level: 3, slots: [{ bot: true }] }); assert.strictEqual(ctx.must_(hard.id).settings.level, 3);
+  assert.strictEqual(ctx.must_(api.rematch('h@x.com', hard.id).id).settings.level, 3, 'a rematch keeps the robot level');
   const re = api.rematch('h@x.com', d.id); assert.strictEqual(ctx.must_(re.id).settings.bestOf, 3, 'a rematch keeps the match length');
   const rz = api.resignGame('h@x.com', d.id); assert.strictEqual(rz.game.status, 'FINISHED');
   eq(rz.game.winners.length, 2);
@@ -75,9 +78,62 @@ assert.strictEqual(wide, 2, 'a ball on the very edge of the paddle flies out');
   assert.strictEqual(ev[0].k, 'net'); assert(b.y < 0, 'falls back on the hitter’s side');
 }
 
+// ---------- spin and backhand ----------
+{
+  const land = b0 => { const b = T.copyBall(b0); for (let i = 0; i < 400; i++) { const ev = []; T.adv(b, C.STEP, ev); if (ev.length) return { b, e: ev[0] }; } return null; };
+  // the same throw: topspin dips sooner, backspin floats further
+  const top = land(T.ball(0, -1.6, 0.3, 0, 4, 1, 0.8)), flat = land(T.ball(0, -1.6, 0.3, 0, 4, 1)), back = land(T.ball(0, -1.6, 0.3, 0, 4, 1, -0.8));
+  assert(top.b.y < flat.b.y && flat.b.y < back.b.y, 'topspin dips, backspin floats');
+  // after the bounce topspin runs on faster, backspin checks up
+  const after = ts => { const b = T.ball(0, 0.2, 0.001, 0, 4, -1, ts); T.adv(b, 0.01, []); return b.vy; };
+  assert(after(0.8) > after(0) && after(0) > after(-0.8), 'topspin kicks on, backspin slows');
+  // sidespin curves the ball
+  const side = land(T.ball(0, -1.6, 0.3, 0, 4, 1, 0, 0.8)); assert(side.b.x > 0.05, 'sidespin curves: ' + side.b.x);
+  // aimShot still lands where it aims, whatever the spin
+  for (const ts of [-0.9, 0, 0.9]) for (const ss of [-0.8, 0, 0.8]) {
+    const r = land(T.aimShot(T.ball(0.2, -1.6, 0.2), -0.3, 0.9, 4, ts, ss));
+    assert(r.e.k === 'bounce' && Math.abs(r.b.x + 0.3) < 0.02 && Math.abs(r.b.y - 0.9) < 0.02, 'aims true with spin ' + [ts, ss]);
+  }
+  // spin serves still bounce on the server's side, then the other side
+  for (const team of [0, 1]) for (const x of [-0.7, 0.7]) for (const aim of [-1, 1]) for (const p of [0, 1]) for (const ts of [-0.9, 0, 0.9]) for (const ss of [-0.8, 0.8]) {
+    const y = team ? 1.75 : -1.75, b = T.serveShot({ x, y }, team, aim, p, ts, ss);
+    assert(b.z > 0.05, 'served from above the table');
+    assert.strictEqual(flight(b), team ? 'b1,b0' : 'b0,b1', 'spin serve ' + [team, x, aim, p, ts, ss]);
+  }
+  // swipes: forward = topspin drive, back = chop (backspin), still = block; all land
+  for (const team of [0, 1]) {
+    const d = T.dirOf(team), b = T.ball(0, -d * 1.6, 0.15);
+    const drive = T.returnShot(b, { x: -0.1 * d, y: -d * 1.6, vx: 0, vy: 3 * d }, team);
+    const chop = T.returnShot(b, { x: 0.1 * d, y: -d * 1.6, vx: 0, vy: -2.5 * d }, team);
+    const block = T.returnShot(b, { x: 0.1 * d, y: -d * 1.6, vx: 0, vy: 0 }, team);
+    assert(drive.ts > 0.5 && chop.ts < -0.5 && Math.abs(block.ts) < 0.2, 'spin from the swipe');
+    for (const s of [drive, chop, block]) assert(flight(s).startsWith('b' + (1 - team)), 'lands on the other half');
+    assert(!drive.bh && T.shotName(drive) === 'Topspin', T.shotName(drive));
+    // the ball on my left is a backhand (my left is -x for team 0, +x for team 1 in world terms)
+    const bhChop = T.returnShot(b, { x: 0.12 * d, y: -d * 1.6, vx: 0, vy: -2.5 * d }, team);
+    const fhChop = T.returnShot(b, { x: -0.12 * d, y: -d * 1.6, vx: 0, vy: -2.5 * d }, team);
+    assert(bhChop.bh === 1 && fhChop.bh === 0, 'backhand side');
+    assert(bhChop.ts < fhChop.ts, 'a backhand chop cuts more');
+    assert.strictEqual(T.shotName(bhChop), 'Backhand chop');
+    // a smash: hard forward swipe on a high ball
+    const sm = T.returnShot(T.ball(0, -d * 1.6, 0.45), { x: -0.05 * d, y: -d * 1.6, vx: 0, vy: 4 * d }, team);
+    assert.strictEqual(T.shotName(sm), 'Smash');
+    // a heavy chop that you just block goes into the net; lift it with a forward swipe and it goes over
+    const cut = T.ball(0, -d * 1.6, 0.05, 0, 0, 0, -0.6);
+    const blocked = flight(T.returnShot(cut, { x: -0.05 * d, y: -d * 1.6, vx: 0, vy: 0 }, team)).split(',')[0];
+    assert(blocked === 'net' || blocked === 'b' + team, 'a block drops it into the net / on my own side: ' + blocked);
+    assert(flight(T.returnShot(cut, { x: -0.05 * d, y: -d * 1.6, vx: 0, vy: 2.5 * d }, team)).startsWith('b' + (1 - team)), 'lifted over');
+  }
+  // a swipe makes the serve's spin
+  const sw = T.serveFromSwipe(0, 2); assert(sw.ts > 0 && sw.pow > 0.5);
+  assert(T.serveFromSwipe(0, -1.5).ts < 0); assert(T.serveFromSwipe(2, 0).ss > 0); eq(T.serveFromSwipe(0, 0), { aim: 0, pow: 0, ts: 0, ss: 0 });
+  // the ball keeps its spin over the wire
+  const arr = T.ballArr(T.ball(1, 2, 3, 4, 5, 6, -0.5, 0.25, 1, 1)); eq(T.copyBall(T.ball.apply(null, arr)), { x: 1, y: 2, z: 3, vx: 4, vy: 5, vz: 6, ts: -0.5, ss: 0.25, bh: 1, sm: 1 });
+}
+
 // ---------- rules ----------
 function rally(n, ctl) {
-  const R = T.newRally(n); const io = { ctl: ctl || (() => 'bot'), rnd: Math.random, level: 1 };
+  const R = T.newRally(n); const io = { ctl: ctl || (() => 'bot'), rnd: Math.random, level: 2 };
   return { R, io, run(sec) { for (let i = 0; i < sec * 120 && R.ph !== 'point'; i++) T.tick(R, C.STEP, io); return R; } };
 }
 { // a serve straight onto the other half is a fault
@@ -112,7 +168,7 @@ function rally(n, ctl) {
 
 // ---------- robots play whole matches (engine + live rally) ----------
 for (const n of [2, 4]) {
-  const { ctx } = make(); const st = ctx.ttInit_(n, 1), R = T.newRally(n), io = { ctl: () => 'bot', rnd: Math.random, level: 1 };
+  const { ctx } = make(); const st = ctx.ttInit_(n, 1), R = T.newRally(n), io = { ctl: () => 'bot', rnd: Math.random, level: 2 };
   T.newPoint(R, st.server, st.receiver);
   let hits = 0, points = 0;
   for (let i = 0; i < 120 * 60 * 30 && st.phase === 'play'; i++) {
@@ -124,13 +180,29 @@ for (const n of [2, 4]) {
   assert(hits / points > 2, 'rallies last more than a serve and a return: ' + (hits / points).toFixed(1));
 }
 
+// ---------- robot levels: hard beats easy ----------
+{
+  let hardWins = 0, total = 0;
+  for (let m = 0; m < 6; m++) {
+    const R = T.newRally(2), hard = m % 2, io = { ctl: () => 'bot', rnd: Math.random, levelOf: s => (s === hard ? 3 : 1) };
+    let srv = 0;
+    T.newPoint(R, srv, 1);
+    for (let i = 0; i < 120 * 60 * 10 && total < (m + 1) * 20; i++) {
+      T.tick(R, C.STEP, io);
+      R.ev.splice(0).forEach(e => { if (e.k === 'point') { total++; if (e.team === hard) hardWins++; } });
+      if (R.ph === 'point' && R.t - R.phAt > 0.3) { srv = 1 - srv; T.newPoint(R, srv, 1 - srv); }
+    }
+  }
+  assert(hardWins / total > 0.6, 'hard robots win most points against easy ones: ' + hardWins + '/' + total);
+}
+
 // ---------- host and guest over a slow link ----------
 // The guest (seat 1) moves its paddle to the ball and decides its hits locally; messages take 80 ms each way.
 {
   const DELAY = 0.08, R = T.newRally(2), toHost = [], toGuest = [];
   let clock = 0, L = null, guestHits = 0, accepted = 0;
   const me = { seat: 1, pad: { x: 0, y: 1.7, vx: 0, vy: 0 }, active: true };
-  const io = { ctl: s => (s === 1 ? 'remote' : 'bot'), rnd: Math.random, level: 1 };
+  const io = { ctl: s => (s === 1 ? 'remote' : 'bot'), rnd: Math.random, level: 2 };
   T.newPoint(R, 0, 1);
   for (let i = 0; i < 120 * 40; i++) {
     clock += C.STEP;

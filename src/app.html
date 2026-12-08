@@ -781,6 +781,12 @@
               <option value="3" selected>Best of 3 games</option>
               <option value="5">Best of 5 games</option>
             </select>
+            <label class="field-label">Robot level <span class="tiny">(for robot players)</span></label>
+            <select id="ttLevel" class="field" onchange="store.set('mgh_ttlevel', this.value)">
+              <option value="1">Easy 🙂</option>
+              <option value="2" selected>Medium 😐</option>
+              <option value="3">Hard 😈</option>
+            </select>
           </div>
           <div id="chessOpts" class="hidden">
             <label class="field-label"><span class="step">1</span> Move hints</label>
@@ -871,7 +877,7 @@
           <div id="ttBanner" class="tt-banner hidden"></div>
           <div id="ttHint" class="tt-hint"></div>
         </div>
-        <p class="tiny tt-help">Move your paddle with your finger or mouse (or the arrow keys) and be where the ball comes after it bounces on your side. Swipe towards the net as you hit for a faster ball; it flies the way you swipe, and a ball on the edge of the paddle can fly out. Tap (or press Space) to serve. In 2 vs 2, partners take turns to hit.</p>
+        <p class="tiny tt-help">Move your paddle with your finger or mouse (or the arrow keys) and be where the ball comes after it bounces on your side. How you move the paddle as you hit makes the shot: <b>swipe towards the net</b> = topspin drive (harder = faster; on a high ball = smash 💥), <b>pull the paddle back towards you</b> = chop with backspin ✂️, <b>hold still</b> = block, <b>swipe sideways</b> = sidespin ↪ (it aims that way and curves). A ball on your left is a backhand (the paddle turns black side). Spin on the ball you receive matters: lift a chop (blue trail) with a forward swipe or it drops into the net; block or chop a topspin ball (orange trail) or it flies long. Serve: tap = plain, swipe forward = long topspin serve, pull back = short backspin serve, sideways = sidespin serve. In 2 vs 2, partners take turns to hit.</p>
         <div class="react-bar" id="reactBarTT"></div>
         <div class="game-controls"><button class="btn btn-danger" id="resignTT" type="button" onclick="resignCurrent()">Resign</button></div>
       </section>
@@ -1535,7 +1541,7 @@
     }
     function showLobby(type) {
       lobby.type = type; lobby.slots = []; $('betText').value = ''; $('lobbyTitle').textContent = GAME_ICON[type] + ' ' + GAME_NAME[type] + ' match';
-      $('ludoOpts').classList.toggle('hidden', type !== 'ludo'); $('monoOpts').classList.toggle('hidden', type !== 'mono'); $('chessOpts').classList.toggle('hidden', type !== 'chess'); $('ttOpts').classList.toggle('hidden', type !== 'tt'); if (type === 'chess') $('chessHints').checked = false; $('botBtn').classList.toggle('hidden', false);
+      $('ludoOpts').classList.toggle('hidden', type !== 'ludo'); $('monoOpts').classList.toggle('hidden', type !== 'mono'); $('chessOpts').classList.toggle('hidden', type !== 'chess'); $('ttOpts').classList.toggle('hidden', type !== 'tt'); if (type === 'tt') $('ttLevel').value = store.get('mgh_ttlevel') || '2'; if (type === 'chess') $('chessHints').checked = false; $('botBtn').classList.toggle('hidden', false);
       const hint = $('gameHint'); hint.classList.toggle('hidden', type !== 't29');
       if (type === 't29') hint.textContent = 'You and the player opposite you (your partner) play against the other two. Seats nobody takes are filled by robots.';
       if (type === 'tt') $('ttMode').value = 'CLASSIC';
@@ -1569,7 +1575,7 @@
       const slots = lobby.slots.map(s => forceBots || s.kind === 'bot' ? { bot: true } : { open: true });
       try {
         setMessage('Creating your match...');
-        const r = await callServer('createRoom', meKey, { type: lobby.type, mode: lobbyMode(), playerCount: lobbyCount(), bet: $('betText').value.trim(), hints: lobby.type === 'chess' && $('chessHints').checked, bestOf: lobby.type === 'tt' ? Number($('ttBest').value) : 0, slots }); sfx.pop();
+        const r = await callServer('createRoom', meKey, { type: lobby.type, mode: lobbyMode(), playerCount: lobbyCount(), bet: $('betText').value.trim(), hints: lobby.type === 'chess' && $('chessHints').checked, bestOf: lobby.type === 'tt' ? Number($('ttBest').value) : 0, level: lobby.type === 'tt' ? Number($('ttLevel').value) : 0, slots }); sfx.pop();
         await openRoom(r.id);
       } catch (e) { setMessage(e.message); }
     }
@@ -1644,7 +1650,7 @@
       const g = game; if (!g) return;
       $('roomTitle').textContent = GAME_ICON[g.type] + ' ' + GAME_NAME[g.type];
       $('roomBet').textContent = betLabel(g);
-      $('roomMode').textContent = g.type === 't29' ? '2 teams' : g.type === 'tt' ? (g.mode === 'TEAM' ? '2 vs 2' : '1 vs 1') + ' · ' + ttBestLabel(g.settings) : g.mode === 'TEAM' ? '2v2 Team' : g.mode === 'QUICK' ? 'Quick' : 'Classic';
+      $('roomMode').textContent = g.type === 't29' ? '2 teams' : g.type === 'tt' ? (g.mode === 'TEAM' ? '2 vs 2' : '1 vs 1') + ' · ' + ttBestLabel(g.settings) + (g.players.some(p => p.bot) ? ' · ' + TT_LEVELS[ttLevelOf(g)] + ' robots' : '') : g.mode === 'TEAM' ? '2v2 Team' : g.mode === 'QUICK' ? 'Quick' : 'Classic';
       const box = $('roomSeats'); box.innerHTML = '';
       g.players.forEach((p, i) => {
         const d = document.createElement('div'); d.className = 'seat ' + (p.status === 'accepted' ? 'ready' : p.status === 'open' ? 'open' : '');
@@ -2492,6 +2498,8 @@
     const ttClamp = (v, a, b) => (v < a ? a : v > b ? b : v);
     const ttNow = () => performance.now() / 1000;
     function ttBestLabel(st) { const b = Number((st && st.bestOf) || 1); return b === 1 ? '1 game' : 'Best of ' + b; }
+    const TT_LEVELS = { 1: 'Easy', 2: 'Medium', 3: 'Hard' };
+    function ttLevelOf(g) { const l = Number(g && g.settings && g.settings.level); return l === 1 || l === 3 ? l : 2; }
     function ttSeatOf(g, key) { return g.players.findIndex(p => !p.bot && String(p.email).toLowerCase() === String(key || '').toLowerCase()); }
     function ttTeamNames(g, team) { return g.players.filter((p, i) => i % 2 === team).map(p => p.name).join(' & '); }
     function ttStop() {
@@ -2543,7 +2551,7 @@
       if (seat === s.seat) return ttAuto(s) ? 'bot' : 'local';
       return ttNow() - (s.lastAct[seat] || 0) > 8 ? 'bot' : 'remote';
     }
-    function ttIo(s) { if (!s.io) s.io = { ctl: seat => ttCtl(s, seat), rnd: Math.random, level: 1 }; return s.io; }
+    function ttIo(s) { if (!s.io) s.io = { ctl: seat => ttCtl(s, seat), rnd: Math.random, get level() { return ttLevelOf(s.game); } }; return s.io; }
     const ttAge = ht => ttClamp(HubNet.hostClock() - Number(ht || 0), 0, 0.35);
 
     // ---------- host ----------
@@ -2713,11 +2721,11 @@
     function ttServeTap(s) {
       if (s.seat === -1) return;
       s.input.lastMove = ttNow(); ttLocalInput(s, 0);
-      const fwd = s.pad.vy * TTPhys.dirOf(s.team), aim = ttClamp(s.pad.vx / 1.6, -1, 1), pow = ttClamp((fwd - 0.3) / 2.5, 0, 1);
+      const sw = TTPhys.serveFromSwipe(s.pad.vx, s.pad.vy * TTPhys.dirOf(s.team)), pow = sw.pow;   // forward = topspin, back = backspin, sideways = sidespin
       if (s.isHost) {
-        const R = s.R; if (R && R.ph === 'serve' && R.srv === s.seat) TTPhys.startServe(R, TTPhys.serveShot(s.pad, s.team, aim, pow));
+        const R = s.R; if (R && R.ph === 'serve' && R.srv === s.seat) TTPhys.startServe(R, TTPhys.serveShot(s.pad, s.team, sw.aim, pow, sw.ts, sw.ss));
       } else if (s.L && s.L.ph === 'serve' && s.L.srv === s.seat && s.rt) {
-        const b = TTPhys.localServe(s.L, { seat: s.seat, pad: s.pad }, aim, pow);
+        const b = TTPhys.localServe(s.L, { seat: s.seat, pad: s.pad }, sw.aim, pow, sw.ts, sw.ss);
         if (b) { s.L.hitAt = ttNow(); s.flash = { seat: s.seat, t: ttNow() }; s.rt.send({ t: 'sv', rid: s.L.rid, b: b, ht: ttHostNow(s) }); sfx.ttHit(pow); }
       }
     }
@@ -2761,7 +2769,7 @@
         ttHostEvents(s);
         if (now - s.sendAt > 1 / 30) { s.sendAt = now; if (HubNet.rtCount(s.gid)) HubNet.rtBroadcast(s.gid, ttSnapMsg(s)); }
         s.au = s.game.players.map((p, i) => (ttCtl(s, i) === 'bot' ? 1 : 0));
-        V = { ph: R.ph, b: R.b, next: R.next, srv: R.srv, rid: R.rid, pads: R.pads, ok: true };
+        V = { ph: R.ph, b: R.b, next: R.next, srv: R.srv, rid: R.rid, hits: R.hits, pads: R.pads, ok: true };
         const n = HubNet.rtCount(s.gid), humans = s.game.players.filter((p, i) => !p.bot && i !== s.seat).length;
         ttNetNote(humans ? '📡 ' + n + '/' + humans + ' connected' : '');
       } else {
@@ -2771,12 +2779,16 @@
         const k = Math.exp(-dt * 10); s.fxOff.x *= k; s.fxOff.y *= k; s.fxOff.z *= k;
         if (s.rt && s.seat !== -1 && now - s.sendAt > 1 / 30) { s.sendAt = now; s.rt.send({ t: 'i', x: s.pad.x, y: s.pad.y, vx: s.pad.vx, vy: s.pad.vy, act: now - s.input.lastMove }); }
         const pads = s.game.players.map((p, i) => (i === s.seat && !s.au[i] ? s.pad : (s.target && s.target[i]) || s.disp[i]));
-        V = L ? { ph: L.ph, b: { x: L.b.x + s.fxOff.x, y: L.b.y + s.fxOff.y, z: L.b.z + s.fxOff.z }, next: L.nx, srv: L.srv, rid: L.rid, pads: pads, ok: s.online && now - s.lastSnapAt < 1.5 } : { ph: 'wait', pads: pads, ok: false };
+        V = L ? { ph: L.ph, b: { x: L.b.x + s.fxOff.x, y: L.b.y + s.fxOff.y, z: L.b.z + s.fxOff.z, ts: L.b.ts, ss: L.b.ss, bh: L.b.bh, sm: L.b.sm }, next: L.nx, srv: L.srv, rid: L.rid, hits: L.hits, pads: pads, ok: s.online && now - s.lastSnapAt < 1.5 } : { ph: 'wait', pads: pads, ok: false };
         ttNetNote(!s.online ? '⏳ connecting' : s.rtt ? '🟢 ' + Math.round(s.rtt * 1000) + ' ms' : '🟢');
       }
       // paddles drawn smoothly (other players' paddles arrive about 30 times a second)
       const kk = 1 - Math.exp(-dt * 20);
       V.pads.forEach((p, i) => { if (!p) return; const d = s.disp[i]; if (i === s.seat && !s.au[i]) { d.x = p.x; d.y = p.y; } else { d.x += (p.x - d.x) * kk; d.y += (p.y - d.y) * kk; } });
+      // a name for a special shot (smash, topspin, chop, sidespin, backhand) floats up from where it was hit
+      const hk = V.ph === 'rally' ? V.rid + ':' + V.hits : '';
+      if (hk && hk !== s.shotKey && V.b) { const nm = TTPhys.shotName(V.b); if (nm) s.shot = { text: nm + (V.b.sm ? ' 💥' : V.b.ts < -0.3 ? ' ✂️' : V.b.ts > 0.5 ? ' 🔥' : !V.b.sm && Math.abs(V.b.ss || 0) > 0.45 ? ' ↪' : ''), x: V.b.x, y: V.b.y, z: V.b.z, t: now, ts: V.b.ts || 0 }; }
+      s.shotKey = hk;
       ttScoreboard(s);
       ttOverlay(s, V, now);
       ttDraw(s, V, now);
@@ -2794,7 +2806,7 @@
       let hint = '';
       if (s.seat === -1) hint = '👀 You are watching';
       else if (s.au[s.seat] || ttAuto(s)) hint = '🤖 A robot is playing for you. Move your paddle to take over.';
-      else if (V.ph === 'serve' && V.srv === s.seat) hint = '🏓 Your serve: tap or press Space (swipe for pace and direction)';
+      else if (V.ph === 'serve' && V.srv === s.seat) hint = '🏓 Your serve: tap / Space (swipe forward = topspin, pull back = backspin, sideways = sidespin)';
       else if (V.ph === 'serve') hint = (s.game.players[V.srv] ? s.game.players[V.srv].name : '') + ' serves…';
       else if (V.ph === 'rally' && V.next === s.seat) hint = 'Your shot!';
       else if (V.ph === 'rally' && s.n === 4 && V.next === (s.seat + 2) % 4) hint = 'Your partner’s shot';
@@ -2844,18 +2856,35 @@
       x.strokeStyle = '#f4f8ff'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(n4.x, n4.y); x.lineTo(n3.x, n3.y); x.stroke();
       x.strokeStyle = '#3a4656'; x.lineWidth = 3; [[n1, n4], [n2, n3]].forEach(([a, b]) => { x.beginPath(); x.moveTo(a.x, a.y + 2); x.lineTo(b.x, b.y - 1); x.stroke(); });
       items.filter(i => i.y <= 0).forEach(i => i.draw());
+      const sh = s.shot, age = sh ? now - sh.t : 9;
+      if (sh && age < 1) {
+        const q = Pw(sh.x, sh.y, sh.z + 0.12 + age * 0.25);
+        if (q) {
+          x.globalAlpha = 1 - age * age; x.font = '800 15px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'bottom';
+          const hw = x.measureText(sh.text).width / 2 + 6, lx = ttClamp(q.x, hw, W - hw), ly = Math.max(q.y, 22);   // keep it on screen
+          x.fillStyle = 'rgba(0,0,0,.6)'; x.fillText(sh.text, lx + 1, ly + 1);
+          x.fillStyle = sh.ts < -0.3 ? '#9fdcff' : sh.ts > 0.3 ? '#ffb48f' : '#fff3c4'; x.fillText(sh.text, lx, ly); x.globalAlpha = 1;
+        }
+      }
     }
     function ttDrawBall(s, x, P, Pw, b, now) {
       const q = Pw(b.x, b.y, b.z); if (!q) return;
       const tr = s.trail; tr.push({ x: q.x, y: q.y, t: now });
       while (tr.length && now - tr[0].t > 0.12) tr.shift();
       if (tr.length > 1 && Math.hypot(tr[tr.length - 1].x - tr[0].x, tr[tr.length - 1].y - tr[0].y) < 160) {
-        x.strokeStyle = 'rgba(255,240,210,.28)'; x.lineCap = 'round'; x.lineWidth = Math.max(2, 0.03 * q.k);
+        const ts = b.ts || 0;   // the trail shows the spin: orange topspin, blue backspin
+        x.strokeStyle = ts > 0.2 ? 'rgba(255,138,92,.5)' : ts < -0.2 ? 'rgba(108,200,255,.5)' : 'rgba(255,240,210,.28)'; x.lineCap = 'round'; x.lineWidth = Math.max(2, 0.03 * q.k);
         x.beginPath(); x.moveTo(tr[0].x, tr[0].y); tr.forEach(p => x.lineTo(p.x, p.y)); x.stroke();
       }
       const r = Math.max(3.5, 0.024 * q.k * 1.5), g = x.createRadialGradient(q.x - r * 0.35, q.y - r * 0.35, r * 0.1, q.x, q.y, r);
       g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#f1c68a');
       x.fillStyle = g; x.strokeStyle = 'rgba(20,30,45,.7)'; x.lineWidth = 1; x.beginPath(); x.arc(q.x, q.y, r, 0, 7); x.fill(); x.stroke();
+      const spin = Math.hypot(b.ts || 0, b.ss || 0);
+      if (spin > 0.15 && r > 4) {   // a seam line that turns with the spin
+        const ang = now * (6 + 30 * spin) * ((b.ts || 0) + (b.ss || 0) >= 0 ? 1 : -1);
+        x.strokeStyle = (b.ts || 0) < 0 ? 'rgba(40,120,200,.75)' : 'rgba(210,90,40,.75)'; x.lineWidth = Math.max(1, r * 0.22);
+        x.beginPath(); x.ellipse(q.x, q.y, r * 0.85, r * 0.35, ang, 0, 7); x.stroke();
+      }
     }
     function ttDrawPad(s, x, P, V, i, v, ball, now) {
       const g = s.game, team = i % 2, d = s.disp[i];
@@ -2872,8 +2901,11 @@
       x.fillStyle = '#c8935a'; x.strokeStyle = '#7a5530'; x.lineWidth = 1;
       x.beginPath(); x.roundRect ? x.roundRect(c.x - 0.017 * c.k, c.y + ry * 0.75, 0.034 * c.k, 0.1 * c.k, 3) : x.rect(c.x - 0.017 * c.k, c.y + ry * 0.75, 0.034 * c.k, 0.1 * c.k); x.fill(); x.stroke();
       if (myShot) { x.save(); x.shadowColor = mine ? '#60d4c4' : '#ffffff'; x.shadowBlur = 16; }
-      x.fillStyle = TT_COLORS[team]; x.strokeStyle = mine ? '#bff6ee' : 'rgba(0,0,0,.55)'; x.lineWidth = mine ? 2.5 : 1.5;
+      // the ball is coming to this player's backhand (their left): show the paddle's black side
+      const bh = ball && V.ph === 'rally' && V.next === i && TTPhys.onBackhand(ball, d, team);
+      x.fillStyle = bh ? '#1d2027' : TT_COLORS[team]; x.strokeStyle = bh ? TT_COLORS[team] : mine ? '#bff6ee' : 'rgba(0,0,0,.55)'; x.lineWidth = mine || bh ? 2.5 : 1.5;
       x.beginPath(); x.ellipse(c.x, c.y, rx, ry, 0, 0, 7); x.fill(); x.stroke();
+      if (bh && mine) { x.font = '700 10px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'top'; x.fillStyle = '#e9f1fb'; x.fillText('BH', c.x, c.y + ry + 0.1 * c.k + 2); }
       if (myShot) x.restore();
       x.fillStyle = 'rgba(255,255,255,.18)'; x.beginPath(); x.ellipse(c.x - rx * 0.3, c.y - ry * 0.35, rx * 0.4, ry * 0.25, -0.5, 0, 7); x.fill();
       const fl = s.flash; if (fl && fl.seat === i && now - fl.t < 0.25) { const a = (now - fl.t) / 0.25; x.strokeStyle = `rgba(255,255,255,${1 - a})`; x.lineWidth = 3; x.beginPath(); x.ellipse(c.x, c.y, rx * (1 + a * 1.4), ry * (1 + a * 1.4), 0, 0, 7); x.stroke(); }
