@@ -359,10 +359,10 @@ function botSeat_(n) {
 }
 
 function newId_() { return (CONFIG.HOST_TAG ? CONFIG.HOST_TAG + '-' : '') + 'g' + Utilities.getUuid().replace(/-/g, '').substring(0, 11); }
-function gameTitle_(g) { return ({ ludo: 'Ludo', chess: 'Chess', t29: 'Twenty-Nine (29)', mono: 'Monopoly' }[g.type] || 'a game') + (g.mode === 'TEAM' ? ' (2v2 teams)' : g.mode === 'QUICK' ? ' (quick)' : ''); }
+function gameTitle_(g) { return ({ ludo: 'Ludo', chess: 'Chess', t29: 'Twenty-Nine (29)', mono: 'Monopoly', tt: 'Table Tennis' }[g.type] || 'a game') + (g.mode === 'TEAM' ? ' (2v2 teams)' : g.mode === 'QUICK' ? ' (quick)' : ''); }
 
 /**
- * opts: { type:'ludo'|'chess', mode:'CLASSIC'|'QUICK'|'TEAM', playerCount, bet,
+ * opts: { type:'ludo'|'chess'|'t29'|'mono'|'tt', mode:'CLASSIC'|'QUICK'|'TEAM', playerCount, bet, bestOf (tt: 1, 3 or 5),
  *         slots:[ {email,name} | {bot:true} | {open:true} ... ] }   (slots = the seats after yours, in seat order)
  * TEAM mode seat order: you (red), opponent 1 (green), your teammate (yellow), opponent 2 (blue).
  * An invited seat waits for that player to join; an open seat is taken by whoever opens the match link first.
@@ -372,13 +372,15 @@ function createRoom(email, opts) {
     opts = opts || {};
     const me = ensureUser_(email);
     const type = String(opts.type || '').toLowerCase();
-    if (['ludo', 'chess', 't29', 'mono'].indexOf(type) === -1) throw new Error('Please pick a game.');
+    if (['ludo', 'chess', 't29', 'mono', 'tt'].indexOf(type) === -1) throw new Error('Please pick a game.');
     let mode = String(opts.mode || 'CLASSIC').toUpperCase();
     if (type === 'chess' || type === 't29') mode = 'CLASSIC';
     if (type === 'mono' && mode !== 'QUICK') mode = 'CLASSIC';
+    if (type === 'tt' && mode !== 'TEAM') mode = 'CLASSIC';   // table tennis: CLASSIC = 1v1, TEAM = 2v2 doubles
     if (['CLASSIC', 'QUICK', 'TEAM'].indexOf(mode) === -1) throw new Error('Unknown game mode.');
     let count = type === 'chess' ? 2 : type === 't29' ? 4 : Math.max(2, Math.min(4, Math.floor(Number(opts.playerCount) || 4)));
     if (type === 'ludo' && mode === 'TEAM') count = 4;
+    if (type === 'tt') count = mode === 'TEAM' ? 4 : 2;
     const slots = Array.isArray(opts.slots) ? opts.slots : [];
     const players = [{ email: me.email, name: me.name, avatar: me.avatar, bot: false, status: 'accepted' }];
     const seen = {}; seen[me.email] = true;
@@ -395,6 +397,7 @@ function createRoom(email, opts) {
     }
     const g = { id: newId_(), type: type, mode: mode, status: 'LOBBY', bet: clean_(opts.bet, CONFIG.MAX_BET_CHARS), createdBy: me.email, players: players, state: {},
       settings: { playerCount: count, hints: type === 'chess' && !!opts.hints }, chat: [], result: '', revision: 1, createdAt: nowMs_(), updatedAt: nowMs_() };
+    if (type === 'tt') g.settings.bestOf = ttBestOf_(opts.bestOf);
     saveGame_(g, false);
     maybeAutoStart_(g);
     return { ok: true, id: g.id };
@@ -486,6 +489,7 @@ function startNow_(g) {
   const humans = seats.filter(function (p) { return !p.bot; });
   if (!humans.length || seats.length < 2) throw new Error('You need at least 2 players. Add a robot or wait for a friend.');
   if (g.type === 'chess' && seats.length !== 2) throw new Error('Chess needs exactly 2 players.');
+  if (g.type === 'tt' && seats.length !== (g.mode === 'TEAM' ? 4 : 2)) throw new Error('Table tennis needs ' + (g.mode === 'TEAM' ? 4 : 2) + ' players.');
   g.players = seats;
   if (g.type === 'ludo') {
     const colors = colorsFor_(seats.length);
@@ -496,6 +500,8 @@ function startNow_(g) {
     g.state = t29Init_(); g.settings.playerCount = 4;
   } else if (g.type === 'mono') {
     g.state = monoInit_(seats.length, g.mode); g.settings.playerCount = seats.length;
+  } else if (g.type === 'tt') {
+    g.state = ttInit_(seats.length, g.settings.bestOf); g.settings.playerCount = seats.length;
   } else {
     g.state = { fen: 'start', moves: [], turn: 'w', lastMove: null };
     seats[0].color = 'white'; seats[1].color = 'black';
@@ -529,6 +535,7 @@ function rematch(email, id) {
     });
     const g = { id: newId_(), type: old.type, mode: old.mode, status: 'LOBBY', bet: old.bet, createdBy: me.email, players: players, state: {},
       settings: { playerCount: players.length, hints: !!(old && old.settings && old.settings.hints) }, chat: [], result: '', revision: 1, createdAt: nowMs_(), updatedAt: nowMs_() };
+    if (old.type === 'tt') g.settings.bestOf = ttBestOf_(old.settings && old.settings.bestOf);
     saveGame_(g, false);
     maybeAutoStart_(g);
     return { ok: true, id: g.id };
@@ -1057,6 +1064,60 @@ function botChoose_(state, color) {
 }
 
 // ----------------------------------------------------------------------------
+// Table tennis: the rally itself runs live in the host's browser (src/tt.js); the engine keeps the score.
+// Seats: team = seat % 2 (1v1: seat 0 vs seat 1; 2v2: seats 0+2 vs seats 1+3).
+// ----------------------------------------------------------------------------
+function ttBestOf_(v) { v = Number(v); return v === 3 || v === 5 ? v : 1; }
+function ttInit_(n, bestOf) {
+  const st = { n: n, bestOf: ttBestOf_(bestOf), target: 11, score: [0, 0], games: [0, 0], gi: 0, seq: 0, phase: 'play', winnerTeam: -1, last: null };
+  ttServe_(st);
+  return st;
+}
+/**
+ * Who serves: two serves each, one each from 10-10 on. The first server changes every game.
+ * 2v2 uses the ITTF order: the receiver becomes the next server, and the server's partner receives
+ * (seat order 0, 1, 2, 3 alternates the teams, so server k is seat k and the receiver is seat k + 1).
+ */
+function ttServe_(st) {
+  const pts = st.score[0] + st.score[1], k = (st.gi + (pts < 20 ? Math.floor(pts / 2) : 10 + (pts - 20))) % st.n;
+  st.server = k; st.receiver = (k + 1) % st.n;
+}
+/** A point for `team`: 11 points (2 clear) win a game; the first to win most of the best-of games wins the match. */
+function ttPointCore_(st, team) {
+  if (st.phase !== 'play') return { gameWon: false, matchWon: false };
+  team = team === 1 ? 1 : 0;
+  st.score[team]++; st.seq++;
+  const a = st.score[team], b = st.score[1 - team];
+  let gameWon = false, matchWon = false;
+  if (a >= st.target && a - b >= 2) {
+    gameWon = true; st.games[team]++; st.last = { gi: st.gi, winner: team, score: st.score.slice() };
+    if (st.games[team] >= Math.floor(st.bestOf / 2) + 1) { matchWon = true; st.phase = 'over'; st.winnerTeam = team; }
+    else { st.gi++; st.score = [0, 0]; }
+  }
+  ttServe_(st);
+  return { gameWon: gameWon, matchWon: matchWon };
+}
+function ttTeamSeats_(g, team) { return g.players.map(function (p, i) { return i; }).filter(function (i) { return i % 2 === team; }); }
+/**
+ * The host's browser reports who won a rally. Only the host device keeps the score (guests cannot call this:
+ * it is not in the list of remote calls). seq must match, so a point is never counted twice.
+ */
+function ttPoint(email, id, team, seq) {
+  return lockRun_(function () {
+    const g = must_(id);
+    if (g.type !== 'tt' || g.status !== 'ACTIVE') throw new Error('This table tennis match is not running.');
+    if (String(g.createdBy).toLowerCase() !== String(email).toLowerCase()) throw new Error('Only the host keeps the score.');
+    if (Number(seq) !== g.state.seq) return { ok: false, game: pub_(g) };
+    const r = ttPointCore_(g.state, Number(team) === 1 ? 1 : 0);
+    if (r.matchWon) {
+      const st = g.state, wt = st.winnerTeam, w = ttTeamSeats_(g, wt), by = st.bestOf === 1 ? st.last.score : st.games;
+      finish_(g, w, winLabel_(g, w) + ' ' + by[wt] + '-' + by[1 - wt]);
+    } else saveGame_(g);
+    return { ok: true, game: pub_(g), gameWon: r.gameWon, matchWon: r.matchWon };
+  });
+}
+
+// ----------------------------------------------------------------------------
 // Chess (moves are validated by chess.js in the browsers)
 // ----------------------------------------------------------------------------
 /** Whose turn it is. The board position (FEN) is the truth, the stored turn is only a fallback. */
@@ -1135,6 +1196,12 @@ function resignGame(email, id) {
       return { ok: true, game: pub_(g) };
     }
     if (g.type === 'chess') { const w = idx === 0 ? 1 : 0; finish_(g, [w], me.name + ' resigned. ' + g.players[w].name + ' won'); return { ok: true, game: pub_(g) }; }
+    if (g.type === 'tt') {
+      const wt = idx % 2 === 0 ? 1 : 0, winners = ttTeamSeats_(g, wt);
+      g.state.phase = 'over'; g.state.winnerTeam = wt;
+      finish_(g, winners, me.name + ' resigned. ' + winLabel_(g, winners));
+      return { ok: true, game: pub_(g) };
+    }
     const st = g.state, active = st.activeColors.slice();
     if (active.indexOf(me.color) === -1) return { ok: true, game: pub_(g) };
     if (st.teamMode || active.length <= 2) {

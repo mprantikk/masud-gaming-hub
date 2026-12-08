@@ -68,7 +68,7 @@ window.HubNet = (function () {
       });
     });
     peerReady.catch(() => { });
-    peer.on('connection', serve);
+    peer.on('connection', c => (c.metadata && c.metadata.rt ? serveRt(c) : serve(c)));
     peer.on('disconnected', () => { emit(); setTimeout(() => { try { if (peer && !peer.destroyed && peer.disconnected) peer.reconnect(); } catch (e) { /* ignore */ } }, 2500); });
     peer.on('open', emit);
     return peerReady;
@@ -133,6 +133,57 @@ window.HubNet = (function () {
     });
   }
 
+  // ---- live games (table tennis): a second, unordered channel for paddle input and ball updates ----
+  // Messages that arrive late are simply replaced by newer ones, so nothing waits for a lost packet.
+  const rtSubs = {}, rtHandlers = {};
+  const hostClock = () => performance.now() / 1000;
+  function serveRt(conn) {
+    conn.on('data', m => {
+      if (!m || typeof m !== 'object') return;
+      if (m.t === 'hello') {
+        const gid = String(m.gid || ''); if (hostOf(gid) !== TAG) return;
+        conn._gid = gid; conn._key = String(m.key || ''); (rtSubs[gid] = rtSubs[gid] || new Set()).add(conn); return;
+      }
+      if (m.t === 'pi') { try { conn.send({ t: 'po', c: m.c, h: hostClock() }); } catch (e) { /* closed */ } return; }
+      const h = conn._gid && rtHandlers[conn._gid]; if (h) { try { h(conn._key, m); } catch (e) { /* a bad message must not stop the host */ } }
+    });
+    const bye = () => { if (conn._gid && rtSubs[conn._gid]) rtSubs[conn._gid].delete(conn); };
+    conn.on('close', bye); conn.on('error', bye);
+  }
+  /** Host: handle guests' live messages for this match (fn(playerKey, message)). */
+  function rtHost(gid, fn) { rtHandlers[gid] = fn; }
+  function rtHostStop(gid) { delete rtHandlers[gid]; }
+  /** Host: send a live update to every guest watching this match. */
+  function rtBroadcast(gid, m) { const subs = rtSubs[gid]; if (subs) subs.forEach(c => { try { if (c.open) c.send(m); } catch (e) { /* closed */ } }); }
+  function rtCount(gid) { const subs = rtSubs[gid]; let n = 0; if (subs) subs.forEach(c => { if (c.open) n++; }); return n; }
+  /**
+   * Guest: open the live channel to the match host. onMsg gets the host's messages, onState(open) the connection state.
+   * Reconnects by itself until close() is called.
+   */
+  function rtOpen(gid, onMsg, onState) {
+    const tag = hostOf(gid); let conn = null, closed = false, timer = null, tries = 0;
+    const retry = ms => { if (closed) return; clearTimeout(timer); timer = setTimeout(go, ms); };
+    function go() {
+      if (closed) return;
+      (peerReady || startPeer()).then(p => {
+        if (closed) return;
+        const c = p.connect(PREFIX + tag, { reliable: false, serialization: 'json', metadata: { rt: 1 } });
+        let gone = false;
+        const lost = () => { if (gone) return; gone = true; if (conn === c) conn = null; try { c.close(); } catch (e) { /* ignore */ } if (onState) onState(false); retry(Math.min(5000, 1000 + tries++ * 700)); };
+        const t = setTimeout(() => { if (!c.open) lost(); }, 10000);
+        c.on('open', () => { clearTimeout(t); if (closed) { try { c.close(); } catch (e) { /* ignore */ } return; } conn = c; tries = 0; try { c.send({ t: 'hello', gid: gid, key: me.key }); } catch (e) { /* ignore */ } if (onState) onState(true); });
+        c.on('data', m => { if (m && typeof m === 'object') onMsg(m); });
+        c.on('close', lost); c.on('error', lost);
+      }, () => retry(3000));
+    }
+    go();
+    return {
+      send(m) { if (conn && conn.open) { try { conn.send(m); } catch (e) { /* ignore */ } } },
+      close() { closed = true; clearTimeout(timer); try { if (conn) conn.close(); } catch (e) { /* ignore */ } conn = null; },
+      isOpen() { return !!(conn && conn.open); }
+    };
+  }
+
   // ---- home screen: my own matches plus the ones friends host ----
   async function home(email) {
     const h = local('getHome', [email]), groups = {};
@@ -162,5 +213,6 @@ window.HubNet = (function () {
   }
 
   const isRemote = id => { const t = hostOf(id); return !!t && t !== TAG; };
-  return { call: call, setMe: setMe, start: startPeer, onStatus: onStatus, status: status, isRemote: isRemote, hostOf: hostOf, newKey: () => 'p' + E.rid(11) };
+  return { call: call, setMe: setMe, start: startPeer, onStatus: onStatus, status: status, isRemote: isRemote, hostOf: hostOf, newKey: () => 'p' + E.rid(11),
+    rtHost: rtHost, rtHostStop: rtHostStop, rtBroadcast: rtBroadcast, rtCount: rtCount, rtOpen: rtOpen, hostClock: hostClock };
 })();

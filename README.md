@@ -4,7 +4,7 @@ A small multiplayer game portal for friends and family. It is one static web pag
 
 **Play:** https://mprantikk.github.io/masud-gaming-hub/
 
-**Games:** Ludo (Classic, Quick, 2v2 Team), Chess, Twenty-Nine (29) and Monopoly-style Business.
+**Games:** Ludo (Classic, Quick, 2v2 Team), Chess, Twenty-Nine (29), Monopoly-style Business and live Table Tennis (1 vs 1, 2 vs 2).
 
 ## How it works
 
@@ -20,6 +20,7 @@ A small multiplayer game portal for friends and family. It is one static web pag
 - Ludo: pairs ("jora"), safe stars, bonus rolls for kicks and reaching home, three sixes in a row do not count, strict pair rule, per-player board orientation, robot opponents
 - Chess with optional move hints (off by default) and a robot opponent
 - Twenty-Nine (4 players, 2v2) and Monopoly-style Business
+- Table Tennis, played live: 1 vs 1 or 2 vs 2 doubles, 1 game or best of 3 / 5, robots for empty seats. Each player sees the table from their own end; drag (or use the arrow keys) to move the paddle, swipe as you hit for pace and direction, tap to serve. Partners take turns in doubles. A player who stops moving for 8 seconds gets a robot until they move again
 - Optional "bet" note (just text, no money)
 - Match creator can let a robot play for a player who is not moving
 - Fast mode for shorter animations
@@ -31,10 +32,11 @@ src/app.html          the page and the app (UI)
 src/engine/core.js    game engine: players, rooms, Ludo, Chess, storage
 src/engine/games.js   game engine: Twenty-Nine and Monopoly
 src/platform.js       browser storage for the engine (localStorage)
-src/net.js            peer-to-peer: sends each call to this device or to the match host
+src/net.js            peer-to-peer: sends each call to this device or to the match host, plus a live channel for table tennis
+src/tt.js             table tennis physics and rally rules (shared by the host and the guests)
 tools/build.js        builds docs/index.html (one file, PeerJS inlined)
 docs/index.html       the built site that GitHub Pages serves (do not edit by hand)
-tests/                Node tests for the engine and the build; tests/e2e is a 2-browser test
+tests/                Node tests for the engine and the build; tests/e2e has 2-browser tests (Ludo, table tennis)
 ```
 
 ## Develop
@@ -59,6 +61,7 @@ To try it locally, serve `docs/` (for example `npm run serve`) and open http://l
 - The connection service (PeerJS cloud) only introduces the browsers; game data goes directly between them, or through PeerJS's free relay when a network blocks direct connections. It is a free public service, so it can occasionally be slow or down.
 - Each device keeps its own data: matches it hosted, names of friends who joined, and its leaderboard. Clearing the browser's site data removes them.
 - Open the app in one tab only on each device (the second tab cannot host matches).
+- Table tennis runs in the host's browser: the host has to stay on the match screen while it is played (if the host switches away, the game pauses for everyone). Each player decides their own hits on their own device, so a shot never waits for the network; on a slow connection the other players' paddles and the ball can jump a little.
 
 ## License
 

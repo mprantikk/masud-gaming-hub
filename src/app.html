@@ -635,6 +635,32 @@
       .mono-layout .mono-players { grid-template-columns: 1fr 1fr; margin-top: 4px; }
       .mono-layout .mono-mine { max-height: 28vh; overflow-y: auto; }
     }
+    /* ---------- Table tennis ---------- */
+    .tt-layout { width: min(100%, 860px); }
+    .tt-layout .topbar { margin-bottom: 8px; }
+    .tt-net { min-width: 74px; text-align: right; color: var(--muted); }
+    .tt-score { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: center; width: min(100%, 640px); margin: 0 auto 8px; }
+    .tt-team { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 12px; background: #ffffff06; }
+    .tt-team.right { flex-direction: row-reverse; text-align: right; }
+    .tt-team.mine { border-color: rgba(96,212,196,.55); background: rgba(96,212,196,.08); }
+    .tt-team .avs { display: flex; flex: 0 0 auto; }
+    .tt-team .avatar { width: 30px; height: 30px; font-size: 16px; border-width: 2px; }
+    .tt-team .avs .avatar + .avatar { margin-left: -9px; }
+    .tt-team .tx { min-width: 0; }
+    .tt-team .nm { display: block; overflow: hidden; font-size: 13px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+    .tt-team .gm { display: block; color: var(--muted); font-size: 11px; white-space: nowrap; }
+    .tt-pts { display: flex; align-items: center; gap: 8px; font-size: 34px; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+    .tt-pts .sep { color: var(--muted); font-size: 20px; }
+    .tt-pts .srv { font-size: 14px; width: 16px; text-align: center; }
+    .tt-stage { position: relative; width: 100%; overflow: hidden; border-radius: 16px; background: #0a1424; box-shadow: var(--shadow); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    #ttCanvas { display: block; width: 100%; touch-action: none; cursor: crosshair; }
+    .tt-banner { position: absolute; top: 40%; left: 50%; max-width: 92%; padding: 8px 16px; overflow: hidden; border: 1px solid var(--line); border-radius: 100px; background: rgba(8,16,30,.8); font-size: 16px; font-weight: 800; text-align: center; text-overflow: ellipsis; white-space: nowrap; transform: translateX(-50%); pointer-events: none; animation: chipPop .25s ease; }
+    .tt-banner.hidden { display: none; }
+    .tt-banner small { display: block; color: var(--muted); font-size: 12px; font-weight: 600; }
+    .tt-hint { position: absolute; right: 0; bottom: 8px; left: 0; padding: 0 10px; color: #d7e6f8; font-size: 12.5px; font-weight: 700; text-align: center; text-shadow: 0 1px 3px #000; pointer-events: none; }
+    .tt-help { max-width: 640px; margin: 8px auto 0; text-align: center; }
+    @media (max-width: 899px) { .tt-layout .topbar h2 { font-size: 17px; } .tt-layout .topbar .btn { min-height: 36px; padding: 4px 10px; font-size: 13px; } }
+    @media (max-width: 480px) { .tt-pts { font-size: 28px; gap: 6px; } .tt-team { padding: 6px 7px; gap: 6px; } .tt-team .avatar { width: 26px; height: 26px; font-size: 14px; } .tt-team .nm { font-size: 12px; } }
 </style>
 </head>
 <body>
@@ -699,6 +725,11 @@
             <span class="game-copy"><strong>Monopoly</strong><small>Classic board game · 2-4 players · Dhaka edition</small></span>
             <span class="card-arrow">›</span>
           </button>
+          <button class="game-card" type="button" onclick="showLobby('tt')">
+            <span class="game-icon">🏓</span>
+            <span class="game-copy"><strong>Table Tennis</strong><small>Live · 1 vs 1 or 2 vs 2 · Robots</small></span>
+            <span class="card-arrow">›</span>
+          </button>
         </div>
         <div class="subsection-head"><h3>Your matches</h3><span id="matchCount"></span></div>
         <div id="matches" class="match-list"><div class="empty-state">Loading...</div></div>
@@ -737,6 +768,19 @@
             </select>
             <label class="field-label">Number of players</label>
             <select id="monoCount" class="field" onchange="lobbyChanged()"><option value="2">2 players</option><option value="3">3 players</option><option value="4" selected>4 players</option></select>
+          </div>
+          <div id="ttOpts" class="hidden">
+            <label class="field-label"><span class="step">1</span> Game mode</label>
+            <select id="ttMode" class="field" onchange="lobbyChanged()">
+              <option value="CLASSIC">1 vs 1 (singles)</option>
+              <option value="TEAM">2 vs 2 (doubles) 🤝</option>
+            </select>
+            <label class="field-label">Match length</label>
+            <select id="ttBest" class="field">
+              <option value="1">1 game to 11 points</option>
+              <option value="3" selected>Best of 3 games</option>
+              <option value="5">Best of 5 games</option>
+            </select>
           </div>
           <div id="chessOpts" class="hidden">
             <label class="field-label"><span class="step">1</span> Move hints</label>
@@ -813,6 +857,23 @@
             <p class="rules-note">Your own colour's corner is always at the bottom-left of your screen. Raw tokens wait in their corner until you roll a 6, then they come out onto your start square (a star). Stars are safe squares. A six gives another roll. Your rolls are saved, and after your last roll they are used in the order you rolled them (tap a roll chip if you want to use one first): tap the token to move. If only one token can move, it moves by itself. Put two of your tokens (or a team mate's) on one square and tap Pair: they move together by half of each roll (4 = 2 squares, odd rolls can't move a pair), a single token cannot kick them (only another pair can), a pair cannot kick a single token, and they split only when they reach a safe square. A single token sitting on a pair's square is safe too. Three sixes in a row cancel all your rolls. A kick or reaching Home gives a bonus roll, but the token that kicked must stay put; if you have no other token to play that bonus roll, the kick is cancelled and the tokens share the square. No time limit. A single token cannot jump over an opponent's pair: it must land exactly on the pair's square first.</p>
           </div>
         </div>
+      </section>
+
+      <section id="ttView" class="hidden game-layout tt-layout">
+        <div class="topbar">
+          <button class="btn btn-subtle" type="button" onclick="leaveView()">← Menu</button>
+          <h2 id="ttTitle">🏓 Table Tennis</h2>
+          <span id="ttNet" class="tiny tt-net"></span>
+        </div>
+        <div id="ttScore" class="tt-score"></div>
+        <div id="ttStage" class="tt-stage">
+          <canvas id="ttCanvas" aria-label="Table tennis table: move your paddle to return the ball"></canvas>
+          <div id="ttBanner" class="tt-banner hidden"></div>
+          <div id="ttHint" class="tt-hint"></div>
+        </div>
+        <p class="tiny tt-help">Move your paddle with your finger or mouse (or the arrow keys) and be where the ball comes after it bounces on your side. Swipe towards the net as you hit for a faster ball; it flies the way you swipe, and a ball on the edge of the paddle can fly out. Tap (or press Space) to serve. In 2 vs 2, partners take turns to hit.</p>
+        <div class="react-bar" id="reactBarTT"></div>
+        <div class="game-controls"><button class="btn btn-danger" id="resignTT" type="button" onclick="resignCurrent()">Resign</button></div>
       </section>
 
       <section id="chessView" class="hidden game-layout">
@@ -1290,7 +1351,7 @@
       if (!busySince) { busySince = Date.now(); return; }
       if (Date.now() - busySince > 40000) { busySince = 0; busy = false; fxBusy = false; try { clearFx(); } catch (e) { } if (gameId) pollNow(true); }
     }, 3000);
-    function show(id) { ['gate', 'portal', 'lobby', 'room', 'chessView', 'ludoView', 't29View', 'monoView'].forEach(x => $(x).classList.toggle('hidden', x !== id)); document.body.classList.toggle('ludo-active', id === 'ludoView' || id === 'monoView' || id === 't29View' || id === 'chessView' || id === 'sapView'); window.scrollTo(0, 0); }
+    function show(id) { ['gate', 'portal', 'lobby', 'room', 'chessView', 'ludoView', 't29View', 'monoView', 'ttView'].forEach(x => $(x).classList.toggle('hidden', x !== id)); document.body.classList.toggle('ludo-active', id === 'ludoView' || id === 'monoView' || id === 't29View' || id === 'chessView' || id === 'ttView' || id === 'sapView'); window.scrollTo(0, 0); }
     // Fast mode: shorter dice and token animations (saved on this device).
     let fastFx = store.get('mgh_fast') === '1';
     const FXS = () => (fastFx ? 0.45 : 1);
@@ -1330,7 +1391,10 @@
         ding() { tone(880, .15, 'sine', .12); tone(1320, .22, 'sine', .1, .1); },
         coin() { tone(988, .08, 'square', .06); tone(1319, .2, 'square', .06, .08); },
         pop() { tone(700, .07, 'sine', .08, 0, 1100); },
-        lose() { [330, 277, 220].forEach((f, i) => tone(f, .24, 'sawtooth', .07, i * .15)); }
+        lose() { [330, 277, 220].forEach((f, i) => tone(f, .24, 'sawtooth', .07, i * .15)); },
+        ttHit(power) { tone(900 + 500 * (power || 0), .035, 'square', .07); tone(420, .06, 'triangle', .09); },
+        ttBounce() { tone(1650, .028, 'sine', .07); },
+        ttNet() { tone(190, .09, 'triangle', .1); }
       };
     })();
     function updateSoundBtn() { const t = sfx.isMuted() ? '🔇' : '🔊'; $('soundBtn').textContent = t; $('soundBtn2').textContent = t; }
@@ -1365,7 +1429,7 @@
     }
     function buildReactBars() {
       const emojis = ['😂', '🔥', '👏', '😡', '😭', '🎉', '🤯', '🫡'], texts = ['Nice roll!', 'Well played!', 'Watch out!', 'Oh no!'];
-      ['reactBar', 'reactBarChess', 'reactBarT29', 'reactBarMono'].forEach(id => {
+      ['reactBar', 'reactBarChess', 'reactBarT29', 'reactBarMono', 'reactBarTT'].forEach(id => {
         const bar = $(id); bar.innerHTML = '';
         emojis.forEach(e => { const b = document.createElement('button'); b.type = 'button'; b.textContent = e; b.onclick = () => sendReact(e, ''); bar.appendChild(b); });
         texts.forEach(t => { const b = document.createElement('button'); b.type = 'button'; b.className = 'txt'; b.textContent = t; b.onclick = () => sendReact('💬', t); bar.appendChild(b); });
@@ -1434,7 +1498,7 @@
     async function afterLogin() { if (pendingRoom) { const id = pendingRoom; pendingRoom = ''; await openRoom(id); } else showPortal(); }
 
     // ================= portal =================
-    function showPortal() { stopPolling(); clearTimeout(botTimer); game = null; gameId = ''; ludo = null; busy = false; fxBusy = false; clearFx(); $('resultModal').classList.add('hidden'); show('portal'); loadHome(); }
+    function showPortal() { stopPolling(); clearTimeout(botTimer); ttStop(); game = null; gameId = ''; ludo = null; busy = false; fxBusy = false; clearFx(); $('resultModal').classList.add('hidden'); show('portal'); loadHome(); }
     function leaveView() { showPortal(); }
     let lastLeaders = null;
     function paintLeaders(list) {
@@ -1442,7 +1506,7 @@
       list.forEach((u, i) => { const d = document.createElement('div'); d.innerHTML = `<span class="rank">${['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="av"></span><span class="nm">${esc(u.name)}</span><span class="tiny">${u.played} played</span><span class="badge gold">🏆 ${u.wins}</span>`;
         d.querySelector('.av').replaceWith(seatAvatar({ email: u.email, avatar: u.avatar, name: u.name })); lb.appendChild(d); });
     }
-    const GAME_ICON = { ludo: '🎲', chess: '♟', t29: '🃏', mono: '🏙️', }, GAME_NAME = { ludo: 'Ludo', chess: 'Chess', t29: 'Twenty-Nine', mono: 'Monopoly' };
+    const GAME_ICON = { ludo: '🎲', chess: '♟', t29: '🃏', mono: '🏙️', tt: '🏓' }, GAME_NAME = { ludo: 'Ludo', chess: 'Chess', t29: 'Twenty-Nine', mono: 'Monopoly', tt: 'Table Tennis' };
     async function loadHome() {
       try {
         const h = await callServer('getHome', meKey);   // this device's matches plus the ones friends host
@@ -1471,26 +1535,29 @@
     }
     function showLobby(type) {
       lobby.type = type; lobby.slots = []; $('betText').value = ''; $('lobbyTitle').textContent = GAME_ICON[type] + ' ' + GAME_NAME[type] + ' match';
-      $('ludoOpts').classList.toggle('hidden', type !== 'ludo'); $('monoOpts').classList.toggle('hidden', type !== 'mono'); $('chessOpts').classList.toggle('hidden', type !== 'chess'); if (type === 'chess') $('chessHints').checked = false; $('botBtn').classList.toggle('hidden', false);
+      $('ludoOpts').classList.toggle('hidden', type !== 'ludo'); $('monoOpts').classList.toggle('hidden', type !== 'mono'); $('chessOpts').classList.toggle('hidden', type !== 'chess'); $('ttOpts').classList.toggle('hidden', type !== 'tt'); if (type === 'chess') $('chessHints').checked = false; $('botBtn').classList.toggle('hidden', false);
       const hint = $('gameHint'); hint.classList.toggle('hidden', type !== 't29');
       if (type === 't29') hint.textContent = 'You and the player opposite you (your partner) play against the other two. Seats nobody takes are filled by robots.';
+      if (type === 'tt') $('ttMode').value = 'CLASSIC';
       renderBetChips(); lobbyChanged(); show('lobby');
     }
-    function lobbyMode() { return lobby.type === 'ludo' ? $('ludoMode').value : lobby.type === 'mono' ? $('monoMode').value : 'CLASSIC'; }
-    function lobbyCount() { if (lobby.type === 'chess') return 2; if (lobby.type === 't29') return 4; if (lobby.type === 'mono') return Number($('monoCount').value); return lobbyMode() === 'TEAM' ? 4 : Number($('ludoCount').value); }
+    function lobbyMode() { return lobby.type === 'ludo' ? $('ludoMode').value : lobby.type === 'mono' ? $('monoMode').value : lobby.type === 'tt' ? $('ttMode').value : 'CLASSIC'; }
+    function lobbyCount() { if (lobby.type === 'chess') return 2; if (lobby.type === 't29') return 4; if (lobby.type === 'tt') return lobbyMode() === 'TEAM' ? 4 : 2; if (lobby.type === 'mono') return Number($('monoCount').value); return lobbyMode() === 'TEAM' ? 4 : Number($('ludoCount').value); }
     function lobbyChanged() {
       const team = lobbyMode() === 'TEAM' && lobby.type === 'ludo'; if (team) $('ludoCount').value = '4';
-      $('ludoCount').disabled = team; $('teamHint').classList.toggle('hidden', !team); renderSlots(); updateBetLine();
+      $('ludoCount').disabled = team; $('teamHint').classList.toggle('hidden', !team);
+      if (lobby.type === 'tt') { const h = $('gameHint'), dbl = lobbyMode() === 'TEAM'; h.classList.toggle('hidden', !dbl); h.textContent = '2 vs 2: you and your partner play against the other two and take turns to hit the ball. Seats left to robots are played by the computer.'; }
+      renderSlots(); updateBetLine();
     }
     function renderSlots() {
-      const n = lobbyCount() - 1, team = lobbyMode() === 'TEAM' && lobby.type === 'ludo'; const box = $('slots'); box.innerHTML = '';
+      const n = lobbyCount() - 1, team = lobbyMode() === 'TEAM' && (lobby.type === 'ludo' || lobby.type === 'tt'); const box = $('slots'); box.innerHTML = '';
       while (lobby.slots.length < n) lobby.slots.push({ kind: 'open' }); lobby.slots.length = n;
       const colors = SEAT_COLORS(n + 1);
       $('slotsLabel').innerHTML = '<span class="step">2</span> ' + (lobby.type === 'chess' ? 'Your opponent' : lobby.type === 'ludo' ? 'Players (you are Red 🔴)' : 'Players');
       lobby.slots.forEach((s, i) => {
-        const color = colors[i + 1], label = lobby.type === 'chess' ? 'Opponent' : lobby.type === 't29' ? ['Opponent 1', 'Your partner 🤝', 'Opponent 2'][i] : team ? ['Opponent 1', 'Your teammate 🤝', 'Opponent 2'][i] : 'Player ' + (i + 2);
+        const color = colors[i + 1], label = lobby.type === 'chess' || (lobby.type === 'tt' && !team) ? 'Opponent' : lobby.type === 't29' ? ['Opponent 1', 'Your partner 🤝', 'Opponent 2'][i] : team ? ['Opponent 1', 'Your teammate 🤝', 'Opponent 2'][i] : 'Player ' + (i + 2);
         const row = document.createElement('div'); row.className = 'slot';
-        row.innerHTML = `<div class="who"><span class="dot" style="background:var(--${color || 'accent'})"></span>${label}</div><div class="inputs"><select class="field kind"><option value="open">👋 Friend (joins with the link)</option><option value="bot">🤖 Robot</option></select></div>`;
+        row.innerHTML = `<div class="who"><span class="dot" style="background:${lobby.type === 'tt' ? TT_COLORS[(i + 1) % 2] : 'var(--' + (color || 'accent') + ')'}"></span>${label}</div><div class="inputs"><select class="field kind"><option value="open">👋 Friend (joins with the link)</option><option value="bot">🤖 Robot</option></select></div>`;
         const kind = row.querySelector('.kind'); kind.value = s.kind; kind.onchange = () => { s.kind = kind.value; }; box.appendChild(row);
       });
     }
@@ -1502,7 +1569,7 @@
       const slots = lobby.slots.map(s => forceBots || s.kind === 'bot' ? { bot: true } : { open: true });
       try {
         setMessage('Creating your match...');
-        const r = await callServer('createRoom', meKey, { type: lobby.type, mode: lobbyMode(), playerCount: lobbyCount(), bet: $('betText').value.trim(), hints: lobby.type === 'chess' && $('chessHints').checked, slots }); sfx.pop();
+        const r = await callServer('createRoom', meKey, { type: lobby.type, mode: lobbyMode(), playerCount: lobbyCount(), bet: $('betText').value.trim(), hints: lobby.type === 'chess' && $('chessHints').checked, bestOf: lobby.type === 'tt' ? Number($('ttBest').value) : 0, slots }); sfx.pop();
         await openRoom(r.id);
       } catch (e) { setMessage(e.message); }
     }
@@ -1517,6 +1584,7 @@
       if (game.type === 'ludo' && ludo && !ludo.winner) return canPlayColor(ludo.turn) ? 3500 : 1200;
       if ((game.type === 't29' || game.type === 'mono') && game.state) { const a = nextActor(game); return a === mySeat() && a !== -1 ? 4000 : (game.type !== 't29' ? 1200 : 1400); }
       if (game.type === 'chess' && game.state) return (game.state.turn === 'w') === (mySeat() === 0) ? 4000 : 1500;
+      if (game.type === 'tt') return HubNet.isRemote(game.id) ? 2500 : 5000;   // the live channel carries the rally; this only syncs the match
       return 2500;
     }
     function stopPolling() { pollGen++; if (pollTimer) clearTimeout(pollTimer); pollTimer = null; }
@@ -1528,7 +1596,7 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden && gameId) pollNow(false); });
     function mySeat(g) { g = g || game; if (!g) return -1; return g.players.findIndex(p => !p.bot && p.status === 'accepted' && String(p.email).toLowerCase() === meKey); }
     async function openRoom(id) {
-      stopPolling(); clearTimeout(botTimer); while (loading) await sleep(50);
+      stopPolling(); clearTimeout(botTimer); ttStop(); while (loading) await sleep(50);
       gameId = id; game = null; revision = 0; ludo = null; busy = false; fxBusy = false; seenChat = -1; chessSelected = null; chessFlipped = false; lastAlert = '';
       setMessage('Loading...'); const ok = await pollNow(true);
       if (!ok) { gameId = ''; showPortal(); return; } setMessage(''); if (gameId) startPolling();
@@ -1558,12 +1626,14 @@
       if (g.status === 'LOBBY') { renderRoom(); show('room'); return; }
       if (g.status === 'CANCELLED') { setMessage('This match was cancelled: ' + g.result); stopPolling(); showPortal(); return; }
       myCards = g.mine || null;
-      if (g.type === 'ludo') { if ($('ludoView').classList.contains('hidden')) show('ludoView'); await renderLudoGame(g); }
+      if (tt && (g.type !== 'tt' || g.id !== tt.gid)) ttStop();
+      if (g.type === 'tt') { if ($('ttView').classList.contains('hidden')) show('ttView'); renderTT(g); }
+      else if (g.type === 'ludo') { if ($('ludoView').classList.contains('hidden')) show('ludoView'); await renderLudoGame(g); }
       else if (g.type === 't29') { if ($('t29View').classList.contains('hidden')) show('t29View'); await renderT29(g); }
       else if (g.type === 'mono') { if ($('monoView').classList.contains('hidden')) show('monoView'); await renderMono(g); }
       else { if ($('chessView').classList.contains('hidden')) show('chessView'); renderChess(g); }
       handleChat(g);
-      if (g.status === 'FINISHED') { stopPolling(); showResult(g); } else if (g.type === 't29' || g.type === 'mono') scheduleExtraBot(); else if (g.type === 'chess') scheduleChessBot(); else scheduleBot();
+      if (g.status === 'FINISHED') { stopPolling(); showResult(g); } else if (g.type === 't29' || g.type === 'mono') scheduleExtraBot(); else if (g.type === 'chess') scheduleChessBot(); else if (g.type !== 'tt') scheduleBot();
     }
 
     // ================= waiting room =================
@@ -1574,11 +1644,11 @@
       const g = game; if (!g) return;
       $('roomTitle').textContent = GAME_ICON[g.type] + ' ' + GAME_NAME[g.type];
       $('roomBet').textContent = betLabel(g);
-      $('roomMode').textContent = g.type === 't29' ? '2 teams' : g.mode === 'TEAM' ? '2v2 Team' : g.mode === 'QUICK' ? 'Quick' : 'Classic';
+      $('roomMode').textContent = g.type === 't29' ? '2 teams' : g.type === 'tt' ? (g.mode === 'TEAM' ? '2 vs 2' : '1 vs 1') + ' · ' + ttBestLabel(g.settings) : g.mode === 'TEAM' ? '2v2 Team' : g.mode === 'QUICK' ? 'Quick' : 'Classic';
       const box = $('roomSeats'); box.innerHTML = '';
       g.players.forEach((p, i) => {
         const d = document.createElement('div'); d.className = 'seat ' + (p.status === 'accepted' ? 'ready' : p.status === 'open' ? 'open' : '');
-        const ring = g.type === 'ludo' ? `var(--${SEAT_COLORS(g.players.length)[i] || 'accent'})` : g.type === 'mono' ? MONO_COLS[i] : '#60d4c4';
+        const ring = g.type === 'ludo' ? `var(--${SEAT_COLORS(g.players.length)[i] || 'accent'})` : g.type === 'mono' ? MONO_COLS[i] : g.type === 'tt' ? TT_COLORS[i % 2] : '#60d4c4';
         const sub = p.bot ? 'Robot 🤖' : p.status === 'accepted' ? 'Ready ✅' : p.status === 'invited' ? 'Invited, waiting ⏳' : p.status === 'declined' ? 'Declined ❌' : 'Open seat: use the link to join';
         const team = g.mode === 'TEAM' || g.type === 't29' ? `<span class="team-tag">Team ${i % 2 === 0 ? 'A' : 'B'}</span>` : '';
         d.appendChild(seatAvatar(p, ring)); const t = document.createElement('div'); t.innerHTML = `<b>${esc(p.name || '(open seat)')}${team}</b><small>${sub}</small>`; d.appendChild(t);
@@ -2411,6 +2481,406 @@
       } catch (e) { setMessage(e.message); botFails++; }
       busy = false;
       if (res && res.game) await applyGame(res.game); else { await pollNow(true); if (botFails && botFails < 6) { clearTimeout(botTimer); botPending = true; botTimer = setTimeout(chessBotStep, 2000); } }
+    }
+
+    // ================= Table tennis (live) =================
+    // The host's browser runs the real rally (TTPhys.tick) and sends about 30 updates a second over a live channel.
+    // Each guest moves its own copy of the ball between updates and decides its own hits at once, so a shot never waits
+    // for the network; the host then checks bounces, the net and outs, and keeps the score in the engine (ttPoint).
+    const TTC = TTPhys.C, TT_COLORS = ['#e23a41', '#2b7fd8'];
+    let tt = null;
+    const ttClamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+    const ttNow = () => performance.now() / 1000;
+    function ttBestLabel(st) { const b = Number((st && st.bestOf) || 1); return b === 1 ? '1 game' : 'Best of ' + b; }
+    function ttSeatOf(g, key) { return g.players.findIndex(p => !p.bot && String(p.email).toLowerCase() === String(key || '').toLowerCase()); }
+    function ttTeamNames(g, team) { return g.players.filter((p, i) => i % 2 === team).map(p => p.name).join(' & '); }
+    function ttStop() {
+      if (!tt) return; const s = tt; tt = null; s.stopped = true;
+      cancelAnimationFrame(s.raf); clearInterval(s.pingTimer);
+      if (s.rt) s.rt.close(); if (s.isHost) HubNet.rtHostStop(s.gid);
+      s.unbind.forEach(f => { try { f(); } catch (e) { /* ignore */ } });
+    }
+    function renderTT(g) {
+      if (!tt || tt.gid !== g.id) { ttStop(); tt = ttStart(g); }
+      tt.game = g;
+      $('ttTitle').textContent = '🏓 ' + (g.mode === 'TEAM' ? 'Doubles' : 'Table Tennis');
+      $('resignTT').classList.toggle('hidden', mySeat(g) === -1 || g.status !== 'ACTIVE');
+      if (tt.isHost && g.status !== 'ACTIVE' && tt.R) tt.R.ph = 'over';
+      ttScoreboard(tt, true);
+    }
+    function ttStart(g) {
+      const seat = mySeat(g), now = ttNow();
+      const s = { gid: g.id, game: g, isHost: !HubNet.isRemote(g.id), seat: seat, team: seat === -1 ? 0 : seat % 2, n: g.players.length,
+        R: null, L: null, last: now, acc: 0, sendAt: 0, raf: 0, stopped: false, unbind: [], view: null,
+        input: { samples: [], lastMove: now, keys: {}, down: null }, lastAct: {}, disp: [], au: [], online: false,
+        clockOff: null, rtt: 0, lastSnapAt: 0, lastHc: 0, snapQ: null, pointBusy: false, pointHold: 1.4, pointSeq: -1,
+        banner: '', bannerUntil: 0, bannerShown: '', hintShown: '', trail: [], fxOff: { x: 0, y: 0, z: 0 }, flash: null,
+        sc: (g.state.score || [0, 0]).slice(), gm: (g.state.games || [0, 0]).slice(), srv: g.state.server, gi: g.state.gi || 0, scoreKey: '', overAsked: false };
+      const home = TTPhys.homePad(s.n, Math.max(seat, 0));
+      s.pad = { x: home.x, y: home.y, vx: 0, vy: 0 }; s.view = ttW2V(s, s.pad.x, s.pad.y);
+      g.players.forEach((p, i) => { s.lastAct[i] = now; s.disp[i] = TTPhys.homePad(s.n, i); });
+      if (s.isHost) {
+        s.R = TTPhys.newRally(s.n); s.R.rid = Math.floor(Math.random() * 1e6);   // a fresh number, so guests never mix it up with an older rally
+        if (seat !== -1) s.R.pads[seat] = s.pad;   // my paddle object is the rally's paddle
+        TTPhys.newPoint(s.R, g.state.server, g.state.receiver);
+        if (g.status !== 'ACTIVE') s.R.ph = 'over';
+        HubNet.rtHost(g.id, (key, m) => ttOnGuest(s, key, m));
+      } else {
+        s.rt = HubNet.rtOpen(g.id, m => ttOnHost(s, m), ok => { s.online = ok; if (ok) s.rt.send({ t: 'pi', c: ttNow() }); });
+        s.pingTimer = setInterval(() => { if (s.rt) s.rt.send({ t: 'pi', c: ttNow() }); }, 1500);
+      }
+      ttBindInput(s);
+      const loop = () => { if (s.stopped) return; try { ttFrame(s); } catch (e) { console.log('tt frame', e && e.message); } s.raf = requestAnimationFrame(loop); };
+      s.raf = requestAnimationFrame(loop);
+      return s;
+    }
+    // My end of the table is always at the bottom of my screen: team 1 sees the world turned around.
+    function ttW2V(s, x, y) { return s.team === 1 ? { x: -x, y: -y } : { x: x, y: y }; }
+    function ttAuto(s) { return s.seat === -1 || ttNow() - s.input.lastMove > 8; }
+    /** Host: who moves each paddle right now. A player who has not moved for 8 seconds gets a robot until they move again. */
+    function ttCtl(s, seat) {
+      const p = s.game.players[seat]; if (!p || p.bot) return 'bot';
+      if (seat === s.seat) return ttAuto(s) ? 'bot' : 'local';
+      return ttNow() - (s.lastAct[seat] || 0) > 8 ? 'bot' : 'remote';
+    }
+    function ttIo(s) { if (!s.io) s.io = { ctl: seat => ttCtl(s, seat), rnd: Math.random, level: 1 }; return s.io; }
+    const ttAge = ht => ttClamp(HubNet.hostClock() - Number(ht || 0), 0, 0.35);
+
+    // ---------- host ----------
+    function ttOnGuest(s, key, m) {
+      if (s.stopped || !s.R) return;
+      const seat = ttSeatOf(s.game, key); if (seat === -1) return;
+      const R = s.R, side = seat % 2 === 0 ? -1 : 1;
+      if (m.t === 'i') {
+        s.lastAct[seat] = ttNow() - ttClamp(Number(m.act) || 0, 0, 120);
+        if (ttCtl(s, seat) === 'remote') {
+          const p = R.pads[seat];
+          p.x = ttClamp(Number(m.x) || 0, -TTC.XMAX, TTC.XMAX); p.y = side * ttClamp(Math.abs(Number(m.y) || 0), TTC.YMIN, TTC.YMAX);
+          p.vx = ttClamp(Number(m.vx) || 0, -12, 12); p.vy = ttClamp(Number(m.vy) || 0, -12, 12);
+        }
+      } else if (m.t === 'h') { s.lastAct[seat] = ttNow(); TTPhys.remoteHit(R, seat, m, ttAge(m.ht), ttIo(s)); }
+      else if (m.t === 'sv') { s.lastAct[seat] = ttNow(); TTPhys.remoteServe(R, seat, m, ttAge(m.ht), ttIo(s)); }
+      else if (m.t === 'm') { if (R.pend && R.pend.seat === seat) R.pend.at = R.t - TTC.LAT - 0.01; }
+    }
+    function ttHostEvents(s) {
+      const R = s.R, ev = R.ev.splice(0);
+      ev.forEach(e => {
+        if (e.k === 'hit') { const sp = Math.hypot(R.b.vx, R.b.vy); sfx.ttHit(ttClamp((sp - 3) / 4, 0, 1)); s.flash = { seat: e.seat, t: ttNow() }; }
+        else if (e.k === 'bounce') sfx.ttBounce();
+        else if (e.k === 'net') sfx.ttNet();
+        else if (e.k === 'point') ttHostPoint(s, e.team, e.why);
+      });
+      // after a short pause, the next serve (the engine says who serves)
+      if (R.ph === 'point' && !s.pointBusy && R.t - R.phAt > s.pointHold) {
+        const st = s.game.state;
+        if (s.game.status === 'ACTIVE' && st.phase === 'play') { TTPhys.newPoint(R, st.server, st.receiver); s.pointHold = 1.4; }
+        else R.ph = 'over';
+      }
+    }
+    async function ttHostPoint(s, team, why) {
+      s.pointBusy = true; ttPointBanner(s, team, why);
+      try {
+        const r = await callServer('ttPoint', meKey, s.gid, team, s.game.state.seq);
+        if (s.stopped) return;
+        if (r && r.gameWon && !r.matchWon) s.pointHold = 2.6;
+        if (r && r.game) await applyGame(r.game);
+      } catch (e) { setMessage(e.message); }
+      finally { s.pointBusy = false; }
+    }
+    function ttSnapMsg(s) {
+      const m = TTPhys.snap(s.R), st = s.game.state;
+      m.t = 's'; m.hc = HubNet.hostClock(); m.sc = st.score; m.gm = st.games; m.gi = st.gi; m.seq = st.seq; m.st = s.game.status;
+      m.au = s.game.players.map((p, i) => (ttCtl(s, i) === 'bot' ? 1 : 0));
+      return m;
+    }
+
+    // ---------- guest ----------
+    function ttOnHost(s, m) {
+      if (s.stopped) return; const now = ttNow();
+      if (m.t === 'po') {
+        const rtt = now - Number(m.c); if (!(rtt >= 0 && rtt < 3)) return;
+        const off = Number(m.h) + rtt / 2 - now;
+        if (s.clockOff === null || !s.rtt) { s.clockOff = off; s.rtt = rtt; }
+        else { s.clockOff += (off - s.clockOff) * (rtt <= s.rtt * 1.3 ? 0.35 : 0.08); s.rtt += (rtt - s.rtt) * 0.3; }
+        return;
+      }
+      if (m.t === 's') {
+        if (Number(m.hc) <= s.lastHc) return;   // an older update that arrived late
+        s.lastHc = Number(m.hc); s.lastSnapAt = now; s.snapQ = m;
+        if (s.clockOff === null) s.clockOff = Number(m.hc) - now;
+      }
+    }
+    function ttHostNow(s) { return ttNow() + (s.clockOff || 0); }
+    function ttMe(s) { return { seat: s.seat, pad: s.pad, active: s.seat !== -1 && !ttAuto(s) && !s.au[s.seat] }; }
+    function ttApplySnap(s, S) {
+      const now = ttNow(), age = ttHostNow(s) - Number(S.hc);
+      s.au = S.au || []; s.srv = S.srv;
+      if (S.sc && S.gm) {
+        if (s.gm && (S.gm[0] !== s.gm[0] || S.gm[1] !== s.gm[1]) && S.st === 'ACTIVE') { const w = S.gm[0] > s.gm[0] ? 0 : 1; ttBanner(s, '🏆 Game to ' + (w === s.team && s.seat !== -1 ? 'you' : ttTeamNames(s.game, w)), 'Games ' + S.gm[s.team] + ' - ' + S.gm[1 - s.team], 2.6); }
+        s.sc = S.sc.slice(); s.gm = S.gm.slice(); s.gi = S.gi;
+      }
+      (S.p || []).forEach((q, i) => { if (!s.target) s.target = []; s.target[i] = { x: q[0], y: q[1] }; });
+      const prev = s.L;
+      if (prev && prev.rid === S.rid && S.hits < prev.hits && now - (prev.hitAt || 0) > 1.2) prev.stale = true;   // the host did not take my hit
+      const me = ttMe(s), r = TTPhys.reconcile(prev, S, age, me);
+      if (r) {
+        const old = prev ? { x: prev.b.x + s.fxOff.x, y: prev.b.y + s.fxOff.y, z: prev.b.z + s.fxOff.z } : null;
+        s.L = r.L; s.L.hitAt = prev && prev.rid === S.rid ? prev.hitAt : 0;
+        const same = old && prev.rid === S.rid && prev.ph === s.L.ph;
+        if (same) { const o = { x: old.x - s.L.b.x, y: old.y - s.L.b.y, z: old.z - s.L.b.z }; s.fxOff = Math.hypot(o.x, o.y, o.z) < 0.6 ? o : { x: 0, y: 0, z: 0 }; }
+        else s.fxOff = { x: 0, y: 0, z: 0 };
+        ttGuestEvents(s, r.out, true);
+        if (s.L.ph === 'point' && (!prev || prev.ph !== 'point' || prev.rid !== S.rid)) ttPointBanner(s, S.wt, S.why);
+      }
+      if ((S.ph === 'over' || S.st !== 'ACTIVE') && !s.overAsked) { s.overAsked = true; pollNow(true); }
+    }
+    function ttGuestEvents(s, out, quiet) {
+      out.forEach(e => {
+        if (e.k === 'hit' && e.mine) {
+          s.L.hitAt = ttNow(); s.flash = { seat: s.seat, t: ttNow() };
+          if (s.rt) s.rt.send({ t: 'h', rid: s.L.rid, hits: e.prev, b: e.b, ht: ttHostNow(s) });
+          sfx.ttHit(ttClamp((Math.hypot(e.b[3], e.b[4]) - 3) / 4, 0, 1));
+        } else if (e.k === 'miss' && e.mine) { if (s.rt) s.rt.send({ t: 'm', rid: s.L.rid }); }
+        else if (!quiet && e.k === 'bounce') sfx.ttBounce();
+        else if (!quiet && e.k === 'net') sfx.ttNet();
+      });
+    }
+
+    // ---------- shared: banner, score, input ----------
+    function ttBanner(s, text, sub, secs) { s.banner = text + (sub ? '\n' + sub : ''); s.bannerUntil = ttNow() + (secs || 1.6); }
+    function ttPointBanner(s, team, why) {
+      if (team !== 0 && team !== 1) return;
+      const mine = s.seat !== -1 && team === s.team;
+      ttBanner(s, mine ? 'Your point! 🎉' : 'Point to ' + ttTeamNames(s.game, team), why || '', 1.6);
+      if (mine) sfx.ding(); else if (s.seat !== -1) sfx.lose(); else sfx.pop();
+    }
+    function ttScoreboard(s, force) {
+      const g = s.game, st = g.state || {}, host = s.isHost;
+      const sc = host ? st.score : s.sc, gm = host ? st.games : s.gm, srv = host ? st.server : s.srv;
+      if (!sc || !gm) return;
+      const key = [sc, gm, srv, g.status, g.players.map(p => p.name).join()].join('|');
+      if (!force && key === s.scoreKey) return; s.scoreKey = key;
+      const left = s.team, right = 1 - s.team, box = $('ttScore'); box.innerHTML = '';
+      const side = (team, cls) => {
+        const d = document.createElement('div'); d.className = 'tt-team ' + cls + (s.seat !== -1 && team === s.team ? ' mine' : '');
+        const avs = document.createElement('span'); avs.className = 'avs';
+        g.players.forEach((p, i) => { if (i % 2 === team) avs.appendChild(seatAvatar(p, TT_COLORS[team])); });
+        const tx = document.createElement('span'); tx.className = 'tx';
+        const best = Number(st.bestOf || 1);
+        const sub = [best > 1 ? 'Games ' + gm[team] : '', g.players[srv] && srv % 2 === team ? (s.n === 4 ? '🏓 ' + esc(g.players[srv].name) : '🏓 Serving') : ''].filter(Boolean).join(' · ');
+        tx.innerHTML = `<span class="nm">${s.seat !== -1 && team === s.team ? (s.n === 4 ? 'You & ' + esc(g.players[(s.seat + 2) % 4].name) : 'You') : esc(ttTeamNames(g, team))}</span><span class="gm">${sub || '&nbsp;'}</span>`;
+        d.append(avs, tx); return d;
+      };
+      const mid = document.createElement('div'); mid.className = 'tt-pts';
+      mid.innerHTML = `<span class="srv">${srv % 2 === left ? '🏓' : ''}</span><span>${sc[left]}</span><span class="sep">:</span><span>${sc[right]}</span><span class="srv">${srv % 2 === right ? '🏓' : ''}</span>`;
+      box.append(side(left, 'left'), mid, side(right, 'right'));
+    }
+    function ttCam(s) {
+      const cv = $('ttCanvas'), stage = $('ttStage'), w = stage.clientWidth || 360;
+      const h = Math.round(Math.max(330, Math.min(w * 1.55, (window.innerHeight || 700) - 205)));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (s.cw !== w || s.ch !== h || s.dpr !== dpr) { s.cw = w; s.ch = h; s.dpr = dpr; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.height = h + 'px'; }
+      const f = Math.min(w * 1.18, h / 1.32);
+      s.cam = { f: f, cx: w / 2, cy: h * 0.955 - 1.45 * f, camY: -3.6, camZ: 2.0 };
+      return s.cam;
+    }
+    function ttProj(c, x, y, z) { const d = y - c.camY; if (d < 0.3) return null; const k = c.f / d; return { x: c.cx + x * k, y: c.cy + (c.camZ - z) * k, k: k }; }
+    function ttUnproj(c, sx, sy, z) { const k = (sy - c.cy) / (c.camZ - z); if (k < c.f / 7) return { x: (sx - c.cx) / (c.f / 7), y: c.camY + 7 }; const d = c.f / k; return { x: (sx - c.cx) / k, y: c.camY + d }; }
+    function ttSetView(s, v) {
+      if (!v || s.seat === -1) return;
+      const c = TTPhys.clampView(v.x, v.y), now = ttNow();
+      s.view = c; s.input.lastMove = now; s.input.samples.push({ t: now, x: c.x, y: c.y });
+      if (s.input.samples.length > 12) s.input.samples.shift();
+    }
+    /** Paddle speed from the last ~90 ms of movement (m/s, in my view). */
+    function ttVel(s) {
+      const now = ttNow(), a = s.input.samples.filter(q => now - q.t < 0.09);
+      if (a.length < 2) return { vx: 0, vy: 0 };
+      const f = a[0], l = a[a.length - 1], dt = Math.max(l.t - f.t, 0.016);
+      return { vx: ttClamp((l.x - f.x) / dt, -12, 12), vy: ttClamp((l.y - f.y) / dt, -12, 12) };
+    }
+    function ttLocalInput(s, dt) {
+      if (s.seat === -1) return;
+      const k = s.input.keys, dx = (k.ArrowRight || k.d ? 1 : 0) - (k.ArrowLeft || k.a ? 1 : 0), dy = (k.ArrowUp || k.w ? 1 : 0) - (k.ArrowDown || k.s ? 1 : 0);
+      if ((dx || dy) && dt > 0) ttSetView(s, { x: s.view.x + dx * 2.3 * dt, y: s.view.y + dy * 1.6 * dt });
+      if (ttAuto(s) || s.au[s.seat]) {   // a robot moves my paddle: follow it so my next move starts from there
+        const src = s.isHost ? s.pad : (s.target && s.target[s.seat]); if (src) s.view = ttW2V(s, src.x, src.y);
+        if (s.isHost) return;
+      }
+      const w = ttW2V(s, s.view.x, s.view.y), v = ttVel(s), wv = ttW2V(s, v.vx, v.vy);
+      s.pad.x = w.x; s.pad.y = w.y; s.pad.vx = wv.x; s.pad.vy = wv.y;
+    }
+    function ttServeTap(s) {
+      if (s.seat === -1) return;
+      s.input.lastMove = ttNow(); ttLocalInput(s, 0);
+      const fwd = s.pad.vy * TTPhys.dirOf(s.team), aim = ttClamp(s.pad.vx / 1.6, -1, 1), pow = ttClamp((fwd - 0.3) / 2.5, 0, 1);
+      if (s.isHost) {
+        const R = s.R; if (R && R.ph === 'serve' && R.srv === s.seat) TTPhys.startServe(R, TTPhys.serveShot(s.pad, s.team, aim, pow));
+      } else if (s.L && s.L.ph === 'serve' && s.L.srv === s.seat && s.rt) {
+        const b = TTPhys.localServe(s.L, { seat: s.seat, pad: s.pad }, aim, pow);
+        if (b) { s.L.hitAt = ttNow(); s.flash = { seat: s.seat, t: ttNow() }; s.rt.send({ t: 'sv', rid: s.L.rid, b: b, ht: ttHostNow(s) }); sfx.ttHit(pow); }
+      }
+    }
+    function ttBindInput(s) {
+      const cv = $('ttCanvas');
+      const on = (el, ev, fn, opt) => { el.addEventListener(ev, fn, opt); s.unbind.push(() => el.removeEventListener(ev, fn, opt)); };
+      const toView = e => { const r = cv.getBoundingClientRect(); return ttUnproj(s.cam || ttCam(s), e.clientX - r.left, e.clientY - r.top - (e.pointerType === 'mouse' ? 0 : 54), TTC.PAD_Z); };
+      on(cv, 'pointerdown', e => {
+        if (s.seat === -1) return; e.preventDefault();
+        try { cv.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ }
+        s.input.down = { x: e.clientX, y: e.clientY, t: performance.now() };
+        if (e.pointerType !== 'mouse') ttSetView(s, toView(e));
+      });
+      on(cv, 'pointermove', e => { if (s.seat === -1 || (e.pointerType !== 'mouse' && !s.input.down)) return; e.preventDefault(); ttSetView(s, toView(e)); });
+      on(cv, 'pointerup', e => {
+        const d = s.input.down; s.input.down = null; if (!d || s.seat === -1) return;
+        if (performance.now() - d.t < 600) ttServeTap(s);   // a tap or a quick swipe serves (when it is my serve)
+      });
+      on(cv, 'pointercancel', () => { s.input.down = null; });
+      on(cv, 'contextmenu', e => e.preventDefault());
+      const keys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'a', 'd', 'w', 's'];
+      on(window, 'keydown', e => {
+        if (tt !== s || $('ttView').classList.contains('hidden') || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;
+        if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) ttServeTap(s); }
+        else if (keys.includes(e.key)) { e.preventDefault(); s.input.keys[e.key] = true; s.input.lastMove = ttNow(); }
+      });
+      on(window, 'keyup', e => { delete s.input.keys[e.key]; });
+      on(window, 'blur', () => { s.input.keys = {}; });
+    }
+
+    // ---------- the frame ----------
+    function ttFrame(s) {
+      const now = ttNow(); let dt = now - s.last; s.last = now;
+      if (dt > 0.25) dt = 0;   // the tab was hidden: do not jump
+      dt = Math.min(dt, 0.05);
+      ttLocalInput(s, dt);
+      let V;
+      if (s.isHost) {
+        const R = s.R, io = ttIo(s);
+        if (R.ph !== 'over') { s.acc += dt; while (s.acc >= TTC.STEP) { TTPhys.tick(R, TTC.STEP, io); s.acc -= TTC.STEP; } }
+        ttHostEvents(s);
+        if (now - s.sendAt > 1 / 30) { s.sendAt = now; if (HubNet.rtCount(s.gid)) HubNet.rtBroadcast(s.gid, ttSnapMsg(s)); }
+        s.au = s.game.players.map((p, i) => (ttCtl(s, i) === 'bot' ? 1 : 0));
+        V = { ph: R.ph, b: R.b, next: R.next, srv: R.srv, rid: R.rid, pads: R.pads, ok: true };
+        const n = HubNet.rtCount(s.gid), humans = s.game.players.filter((p, i) => !p.bot && i !== s.seat).length;
+        ttNetNote(humans ? '📡 ' + n + '/' + humans + ' connected' : '');
+      } else {
+        if (s.snapQ) { const S = s.snapQ; s.snapQ = null; ttApplySnap(s, S); }
+        const L = s.L;
+        if (L) ttGuestEvents(s, TTPhys.localStep(L, dt, ttMe(s)), false);
+        const k = Math.exp(-dt * 10); s.fxOff.x *= k; s.fxOff.y *= k; s.fxOff.z *= k;
+        if (s.rt && s.seat !== -1 && now - s.sendAt > 1 / 30) { s.sendAt = now; s.rt.send({ t: 'i', x: s.pad.x, y: s.pad.y, vx: s.pad.vx, vy: s.pad.vy, act: now - s.input.lastMove }); }
+        const pads = s.game.players.map((p, i) => (i === s.seat && !s.au[i] ? s.pad : (s.target && s.target[i]) || s.disp[i]));
+        V = L ? { ph: L.ph, b: { x: L.b.x + s.fxOff.x, y: L.b.y + s.fxOff.y, z: L.b.z + s.fxOff.z }, next: L.nx, srv: L.srv, rid: L.rid, pads: pads, ok: s.online && now - s.lastSnapAt < 1.5 } : { ph: 'wait', pads: pads, ok: false };
+        ttNetNote(!s.online ? '⏳ connecting' : s.rtt ? '🟢 ' + Math.round(s.rtt * 1000) + ' ms' : '🟢');
+      }
+      // paddles drawn smoothly (other players' paddles arrive about 30 times a second)
+      const kk = 1 - Math.exp(-dt * 20);
+      V.pads.forEach((p, i) => { if (!p) return; const d = s.disp[i]; if (i === s.seat && !s.au[i]) { d.x = p.x; d.y = p.y; } else { d.x += (p.x - d.x) * kk; d.y += (p.y - d.y) * kk; } });
+      ttScoreboard(s);
+      ttOverlay(s, V, now);
+      ttDraw(s, V, now);
+    }
+    let ttNetShown = '';
+    function ttNetNote(t) { if (t !== ttNetShown) { ttNetShown = t; $('ttNet').textContent = t; } }
+    function ttOverlay(s, V, now) {
+      const b = $('ttBanner'); let text = now < s.bannerUntil ? s.banner : '';
+      if (!text && !s.isHost && !V.ok && s.game.status === 'ACTIVE') text = s.online ? 'Waiting for the host…\nThe host must keep the game open' : 'Connecting to the host…';
+      if (!text && V.ph === 'over') text = s.game.result || 'Match over';
+      if (text !== s.bannerShown) {
+        s.bannerShown = text; b.classList.toggle('hidden', !text);
+        const [t1, t2] = text.split('\n'); b.innerHTML = esc(t1 || '') + (t2 ? '<small>' + esc(t2) + '</small>' : '');
+      }
+      let hint = '';
+      if (s.seat === -1) hint = '👀 You are watching';
+      else if (s.au[s.seat] || ttAuto(s)) hint = '🤖 A robot is playing for you. Move your paddle to take over.';
+      else if (V.ph === 'serve' && V.srv === s.seat) hint = '🏓 Your serve: tap or press Space (swipe for pace and direction)';
+      else if (V.ph === 'serve') hint = (s.game.players[V.srv] ? s.game.players[V.srv].name : '') + ' serves…';
+      else if (V.ph === 'rally' && V.next === s.seat) hint = 'Your shot!';
+      else if (V.ph === 'rally' && s.n === 4 && V.next === (s.seat + 2) % 4) hint = 'Your partner’s shot';
+      if (hint !== s.hintShown) { s.hintShown = hint; $('ttHint').textContent = hint; }
+    }
+    function ttDraw(s, V, now) {
+      const c = ttCam(s), cv = $('ttCanvas'), x = cv.getContext('2d'), W = s.cw, H = s.ch;
+      x.setTransform(s.dpr, 0, 0, s.dpr, 0, 0);
+      const P = (vx, vy, vz) => ttProj(c, vx, vy, vz), Pw = (wx, wy, wz) => { const v = ttW2V(s, wx, wy); return P(v.x, v.y, wz); };
+      // floor
+      let gr = x.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#0b1626'); gr.addColorStop(1, '#16314f'); x.fillStyle = gr; x.fillRect(0, 0, W, H);
+      x.strokeStyle = 'rgba(160,200,255,.07)'; x.lineWidth = 1;
+      for (let i = -3; i <= 3; i++) { const a = P(i, -3.2, TTC.FLOOR), b = P(i, 6, TTC.FLOOR); if (a && b) { x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(b.x, b.y); x.stroke(); } }
+      for (let j = -3; j <= 6; j++) { const a = P(-3, j, TTC.FLOOR), b = P(3, j, TTC.FLOOR); if (a && b) { x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(b.x, b.y); x.stroke(); } }
+      const poly = (pts, fill, stroke, lw) => { if (pts.some(p => !p)) return; x.beginPath(); x.moveTo(pts[0].x, pts[0].y); pts.slice(1).forEach(p => x.lineTo(p.x, p.y)); x.closePath(); if (fill) { x.fillStyle = fill; x.fill(); } if (stroke) { x.strokeStyle = stroke; x.lineWidth = lw || 1; x.stroke(); } };
+      const HW = TTC.HW, HL = TTC.HL;
+      // table shadow and legs
+      poly([P(-HW - 0.05, -HL + 0.1, TTC.FLOOR), P(HW + 0.05, -HL + 0.1, TTC.FLOOR), P(HW + 0.05, HL + 0.1, TTC.FLOOR), P(-HW - 0.05, HL + 0.1, TTC.FLOOR)], 'rgba(0,0,0,.28)');
+      [[-0.62, -1.15], [0.62, -1.15], [-0.62, 1.15], [0.62, 1.15]].forEach(([lx, ly]) => { const a = P(lx, ly, -0.04), b = P(lx, ly, TTC.FLOOR); if (a && b) { x.strokeStyle = '#2a3442'; x.lineWidth = Math.max(2, 0.045 * b.k); x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(b.x, b.y); x.stroke(); } });
+      // ball under the table is hidden by it: draw it first
+      const ball = V.b, under = ball && ball.z < 0 && Math.abs(ball.x) < HW && Math.abs(ball.y) < HL;
+      // paddles' floor shadows
+      V.pads.forEach((p, i) => { const d = s.disp[i], q = Pw(d.x, d.y, TTC.FLOOR); if (q) { x.fillStyle = 'rgba(0,0,0,.25)'; x.beginPath(); x.ellipse(q.x, q.y, 0.11 * q.k, 0.04 * q.k, 0, 0, 7); x.fill(); } });
+      if (under) ttDrawBall(s, x, P, Pw, ball, now);
+      // table top
+      const t1 = P(-HW, -HL, 0), t2 = P(HW, -HL, 0), t3 = P(HW, HL, 0), t4 = P(-HW, HL, 0);
+      gr = x.createLinearGradient(0, t3.y, 0, t1.y); gr.addColorStop(0, '#1a5a9e'); gr.addColorStop(1, '#2272c4');
+      poly([t1, t2, t3, t4], gr);
+      poly([t1, t2, P(HW, -HL, -0.04), P(-HW, -HL, -0.04)], '#0e3a66');
+      poly([t1, t2, t3, t4], null, 'rgba(255,255,255,.92)', 2);
+      const m1 = P(0, -HL, 0), m2 = P(0, HL, 0); x.strokeStyle = 'rgba(255,255,255,.75)'; x.lineWidth = 1.2; x.beginPath(); x.moveTo(m1.x, m1.y); x.lineTo(m2.x, m2.y); x.stroke();
+      // ball shadow
+      if (ball && V.ph !== 'wait') {
+        const over = Math.abs(ball.x) <= HW && Math.abs(ball.y) <= HL && ball.z >= 0, sz = over ? 0 : TTC.FLOOR, h = Math.max(0, ball.z - sz), q = Pw(ball.x, ball.y, sz);
+        if (q) { x.fillStyle = `rgba(0,0,0,${Math.max(0.12, 0.42 - h * 0.35)})`; x.beginPath(); x.ellipse(q.x, q.y, 0.025 * q.k * (1 + h), 0.012 * q.k * (1 + h), 0, 0, 7); x.fill(); }
+      }
+      // things on the far half, then the net, then the near half (my half is at the bottom of my screen)
+      const items = [];
+      V.pads.forEach((p, i) => { const d = s.disp[i], v = ttW2V(s, d.x, d.y); items.push({ y: v.y, draw: () => ttDrawPad(s, x, P, V, i, v, ball, now) }); });
+      if (ball && !under && V.ph !== 'wait') { const v = ttW2V(s, ball.x, ball.y); items.push({ y: v.y, draw: () => ttDrawBall(s, x, P, Pw, ball, now) }); }
+      items.sort((a, b) => b.y - a.y);
+      items.filter(i => i.y > 0).forEach(i => i.draw());
+      const n1 = P(-HW - TTC.POST, 0, 0), n2 = P(HW + TTC.POST, 0, 0), n3 = P(HW + TTC.POST, 0, TTC.NET), n4 = P(-HW - TTC.POST, 0, TTC.NET);
+      poly([n1, n2, n3, n4], 'rgba(225,235,250,.2)');
+      x.strokeStyle = 'rgba(255,255,255,.16)'; x.lineWidth = 1;
+      for (let nx = -HW - TTC.POST; nx <= HW + TTC.POST + 1e-6; nx += 0.08) { const a = P(nx, 0, 0), b = P(nx, 0, TTC.NET); x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(b.x, b.y); x.stroke(); }
+      x.strokeStyle = '#f4f8ff'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(n4.x, n4.y); x.lineTo(n3.x, n3.y); x.stroke();
+      x.strokeStyle = '#3a4656'; x.lineWidth = 3; [[n1, n4], [n2, n3]].forEach(([a, b]) => { x.beginPath(); x.moveTo(a.x, a.y + 2); x.lineTo(b.x, b.y - 1); x.stroke(); });
+      items.filter(i => i.y <= 0).forEach(i => i.draw());
+    }
+    function ttDrawBall(s, x, P, Pw, b, now) {
+      const q = Pw(b.x, b.y, b.z); if (!q) return;
+      const tr = s.trail; tr.push({ x: q.x, y: q.y, t: now });
+      while (tr.length && now - tr[0].t > 0.12) tr.shift();
+      if (tr.length > 1 && Math.hypot(tr[tr.length - 1].x - tr[0].x, tr[tr.length - 1].y - tr[0].y) < 160) {
+        x.strokeStyle = 'rgba(255,240,210,.28)'; x.lineCap = 'round'; x.lineWidth = Math.max(2, 0.03 * q.k);
+        x.beginPath(); x.moveTo(tr[0].x, tr[0].y); tr.forEach(p => x.lineTo(p.x, p.y)); x.stroke();
+      }
+      const r = Math.max(3.5, 0.024 * q.k * 1.5), g = x.createRadialGradient(q.x - r * 0.35, q.y - r * 0.35, r * 0.1, q.x, q.y, r);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#f1c68a');
+      x.fillStyle = g; x.strokeStyle = 'rgba(20,30,45,.7)'; x.lineWidth = 1; x.beginPath(); x.arc(q.x, q.y, r, 0, 7); x.fill(); x.stroke();
+    }
+    function ttDrawPad(s, x, P, V, i, v, ball, now) {
+      const g = s.game, team = i % 2, d = s.disp[i];
+      // the paddle rises to meet the ball when it is this player's shot
+      let z = TTC.PAD_Z;
+      if (ball && V.ph === 'rally' && V.next === i) { const near = 1 - ttClamp(Math.abs(ball.y - d.y) / 1.2, 0, 1); z += (ttClamp(ball.z, -0.05, 0.6) - TTC.PAD_Z) * near; }
+      if (V.ph === 'serve' && V.srv === i) z = 0.14;
+      const c = P(v.x, v.y, z); if (!c) return;
+      const rx = 0.085 * c.k, ry = 0.095 * c.k, mine = i === s.seat, myShot = V.next === i && (V.ph === 'rally' || (V.ph === 'serve' && V.srv === i));
+      if (mine && myShot && V.ph === 'rally') {   // how far my paddle reaches
+        x.fillStyle = 'rgba(96,212,196,.10)'; x.strokeStyle = 'rgba(96,212,196,.35)'; x.lineWidth = 1;
+        x.beginPath(); x.ellipse(c.x, c.y + ry * 0.2, TTC.REACH * c.k, 0.05 * c.k, 0, 0, 7); x.fill(); x.stroke();
+      }
+      x.fillStyle = '#c8935a'; x.strokeStyle = '#7a5530'; x.lineWidth = 1;
+      x.beginPath(); x.roundRect ? x.roundRect(c.x - 0.017 * c.k, c.y + ry * 0.75, 0.034 * c.k, 0.1 * c.k, 3) : x.rect(c.x - 0.017 * c.k, c.y + ry * 0.75, 0.034 * c.k, 0.1 * c.k); x.fill(); x.stroke();
+      if (myShot) { x.save(); x.shadowColor = mine ? '#60d4c4' : '#ffffff'; x.shadowBlur = 16; }
+      x.fillStyle = TT_COLORS[team]; x.strokeStyle = mine ? '#bff6ee' : 'rgba(0,0,0,.55)'; x.lineWidth = mine ? 2.5 : 1.5;
+      x.beginPath(); x.ellipse(c.x, c.y, rx, ry, 0, 0, 7); x.fill(); x.stroke();
+      if (myShot) x.restore();
+      x.fillStyle = 'rgba(255,255,255,.18)'; x.beginPath(); x.ellipse(c.x - rx * 0.3, c.y - ry * 0.35, rx * 0.4, ry * 0.25, -0.5, 0, 7); x.fill();
+      const fl = s.flash; if (fl && fl.seat === i && now - fl.t < 0.25) { const a = (now - fl.t) / 0.25; x.strokeStyle = `rgba(255,255,255,${1 - a})`; x.lineWidth = 3; x.beginPath(); x.ellipse(c.x, c.y, rx * (1 + a * 1.4), ry * (1 + a * 1.4), 0, 0, 7); x.stroke(); }
+      const p = g.players[i]; if (!p) return;
+      const label = (mine ? 'You' : p.name) + (s.au[i] && !p.bot ? ' 🤖' : '');
+      x.font = `700 ${Math.max(10, Math.min(13, 0.06 * c.k))}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'bottom';
+      x.fillStyle = 'rgba(0,0,0,.55)'; x.fillText(label, c.x + 1, c.y - ry - 3); x.fillStyle = mine ? '#bff6ee' : '#e9f1fb'; x.fillText(label, c.x, c.y - ry - 4);
     }
 
     // ================= boot =================
