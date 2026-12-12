@@ -800,6 +800,7 @@
               <option value="1">1 game to 11 points</option>
               <option value="3" selected>Best of 3 games</option>
               <option value="5">Best of 5 games</option>
+              <option value="7">Best of 7 games</option>
             </select>
             <label class="field-label">Robot level <span class="tiny">(for robot players)</span></label>
             <select id="ttLevel" class="field" onchange="store.set('mgh_ttlevel', this.value)">
@@ -897,7 +898,7 @@
           <div id="ttBanner" class="tt-banner hidden"></div>
           <div id="ttHint" class="tt-hint"></div>
         </div>
-        <p class="tiny tt-help">Move your paddle with your finger or mouse (or the arrow keys) and be where the ball comes after it bounces on your side. How you move the paddle as you hit makes the shot: <b>swipe towards the net</b> = topspin drive (harder = faster; on a high ball = smash 💥), <b>pull the paddle back towards you</b> = chop with backspin ✂️, <b>hold still</b> = block, <b>swipe sideways</b> = sidespin ↪ (it aims that way and curves). A ball on your left is a backhand (the paddle turns black side). Spin on the ball you receive matters: lift a chop (blue trail) with a forward swipe or it drops into the net; block or chop a topspin ball (orange trail) or it flies long. Serve: tap = plain, swipe forward = long topspin serve, pull back = short backspin serve, sideways = sidespin serve. In 2 vs 2, partners take turns to hit.</p>
+        <p class="tiny tt-help">Move your paddle with your finger or mouse (or the arrow keys) and be where the ball comes after it bounces on your side. How you move the paddle as you hit makes the shot: <b>swipe towards the net</b> = topspin drive (harder = faster; on a high ball = smash 💥), <b>pull the paddle back towards you</b> = chop with backspin ✂️, <b>hold still</b> = block, <b>swipe sideways</b> = sidespin ↪ (it aims that way and curves). A ball on your left is a backhand (the paddle turns black side). Spin on the ball you receive matters: lift a chop (blue trail) with a forward swipe or it drops into the net; block or chop a topspin ball (orange trail) or it flies long. Serve: tap to toss the ball up from your open palm and it is served as it comes down (tap = plain, swipe forward = long topspin serve, pull back = short backspin serve, sideways = sidespin serve). A serve that touches the net and still lands right is a <b>let</b>: serve again. 2 serves each, 1 each from 10-10; games to 11 (win by 2). <b>Doubles (2 vs 2):</b> every serve goes diagonally from the server’s right half to the receiver’s right half; partners must take turns (A → X → B → Y), so keep your paddle out of the ball’s way on your partner’s shot or you lose the point; after 2 points the receiver serves next and the server’s partner receives. Ends change after each game and at 5 in the deciding game.</p>
         <div class="react-bar" id="reactBarTT"></div>
         <div class="game-controls"><button class="btn btn-danger" id="resignTT" type="button" onclick="resignCurrent()">Resign</button></div>
       </section>
@@ -2605,6 +2606,7 @@
         }
       } else if (m.t === 'h') { s.lastAct[seat] = ttNow(); TTPhys.remoteHit(R, seat, m, ttAge(m.ht), ttIo(s)); }
       else if (m.t === 'sv') { s.lastAct[seat] = ttNow(); TTPhys.remoteServe(R, seat, m, ttAge(m.ht), ttIo(s)); }
+      else if (m.t === 'tz') { s.lastAct[seat] = ttNow(); TTPhys.remoteToss(R, seat, m); }
       else if (m.t === 'm') { if (R.pend && R.pend.seat === seat) R.pend.at = R.t - TTC.LAT - 0.01; }
     }
     function ttHostEvents(s) {
@@ -2613,7 +2615,7 @@
         if (e.k === 'hit') { const sp = Math.hypot(R.b.vx, R.b.vy); sfx.ttHit(ttClamp((sp - 3) / 4, 0, 1)); s.flash = { seat: e.seat, t: ttNow() }; }
         else if (e.k === 'bounce') sfx.ttBounce();
         else if (e.k === 'net') sfx.ttNet();
-        else if (e.k === 'point') ttHostPoint(s, e.team, e.why);
+        else if (e.k === 'point') { if (e.team === 0 || e.team === 1) ttHostPoint(s, e.team, e.why); else ttPointBanner(s, e.team, e.why); }
       });
       // after a short pause, the next serve (the engine says who serves)
       if (R.ph === 'point' && !s.pointBusy && R.t - R.phAt > s.pointHold) {
@@ -2628,7 +2630,9 @@
         const r = await callServer('ttPoint', meKey, s.gid, team, s.game.state.seq);
         if (s.stopped) return;
         if (r && r.gameWon && !r.matchWon) s.pointHold = 2.6;
+        const before = s.game.state.score.slice();
         if (r && r.game) await applyGame(r.game);
+        if (r && r.game) ttEndsCheck(s, before, r.game.state);
       } catch (e) { setMessage(e.message); }
       finally { s.pointBusy = false; }
     }
@@ -2661,7 +2665,8 @@
       const now = ttNow(), age = ttHostNow(s) - Number(S.hc);
       s.au = S.au || []; s.srv = S.srv;
       if (S.sc && S.gm) {
-        if (s.gm && (S.gm[0] !== s.gm[0] || S.gm[1] !== s.gm[1]) && S.st === 'ACTIVE') { const w = S.gm[0] > s.gm[0] ? 0 : 1; ttBanner(s, '🏆 Game to ' + (w === s.team && s.seat !== -1 ? 'you' : ttTeamNames(s.game, w)), 'Games ' + S.gm[s.team] + ' - ' + S.gm[1 - s.team], 2.6); }
+        if (s.gm && (S.gm[0] !== s.gm[0] || S.gm[1] !== s.gm[1]) && S.st === 'ACTIVE') { const w = S.gm[0] > s.gm[0] ? 0 : 1; ttBanner(s, '🏆 Game to ' + (w === s.team && s.seat !== -1 ? 'you' : ttTeamNames(s.game, w)), 'Games ' + S.gm[s.team] + ' - ' + S.gm[1 - s.team] + ' · change ends ↔', 2.6); }
+        if (s.sc && S.gi === s.gi) ttEndsCheck(s, s.sc, { score: S.sc, gi: S.gi, bestOf: s.game.state.bestOf });
         s.sc = S.sc.slice(); s.gm = S.gm.slice(); s.gi = S.gi;
       }
       (S.p || []).forEach((q, i) => { if (!s.target) s.target = []; s.target[i] = { x: q[0], y: q[1] }; });
@@ -2681,7 +2686,11 @@
     }
     function ttGuestEvents(s, out, quiet) {
       out.forEach(e => {
-        if (e.k === 'hit' && e.mine) {
+        if (e.k === 'served' && e.mine) {   // my toss came down: the serve goes to the host
+          s.L.hitAt = ttNow(); s.flash = { seat: s.seat, t: ttNow() };
+          if (s.rt) s.rt.send({ t: 'sv', rid: s.L.rid, b: e.b, ht: ttHostNow(s) });
+          sfx.ttHit(s.servePow || 0.3);
+        } else if (e.k === 'hit' && e.mine) {
           s.L.hitAt = ttNow(); s.flash = { seat: s.seat, t: ttNow() };
           if (s.rt) s.rt.send({ t: 'h', rid: s.L.rid, hits: e.prev, b: e.b, ht: ttHostNow(s) });
           sfx.ttHit(ttClamp((Math.hypot(e.b[3], e.b[4]) - 3) / 4, 0, 1));
@@ -2693,7 +2702,14 @@
 
     // ---------- shared: banner, score, input ----------
     function ttBanner(s, text, sub, secs) { s.banner = text + (sub ? '\n' + sub : ''); s.bannerUntil = ttNow() + (secs || 1.6); }
+    /** The deciding game: when a side first reaches 5, the players change ends (and in doubles the receivers swap order). */
+    function ttEndsCheck(s, before, st) {
+      if (!st || !st.score || Number(st.gi) !== Number(st.bestOf || 1) - 1) return;
+      if (Math.max(before[0], before[1]) >= 5 || Math.max(st.score[0], st.score[1]) < 5) return;
+      setTimeout(() => { if (!s.stopped) ttBanner(s, '↔ Change ends', s.n === 4 ? 'Deciding game at 5: the receiving pair swaps its order' : 'Deciding game: a side reached 5', 2.2); }, 1500);
+    }
     function ttPointBanner(s, team, why) {
+      if (team === -1 && why) { ttBanner(s, 'Let 🔁', why, 1.6); sfx.pop(); return; }
       if (team !== 0 && team !== 1) return;
       const mine = s.seat !== -1 && team === s.team;
       ttBanner(s, mine ? 'Your point! 🎉' : 'Point to ' + ttTeamNames(s.game, team), why || '', 1.6);
@@ -2759,11 +2775,11 @@
       if (s.seat === -1) return;
       s.input.lastMove = ttNow(); ttLocalInput(s, 0);
       const sw = TTPhys.serveFromSwipe(s.pad.vx, s.pad.vy * TTPhys.dirOf(s.team)), pow = sw.pow;   // forward = topspin, back = backspin, sideways = sidespin
+      // a tap tosses the ball (more than 16 cm up from the open palm); the serve is hit as it comes down
       if (s.isHost) {
-        const R = s.R; if (R && R.ph === 'serve' && R.srv === s.seat) TTPhys.startServe(R, TTPhys.serveShot(s.pad, s.team, sw.aim, pow, sw.ts, sw.ss));
+        const R = s.R; if (R && R.ph === 'serve' && R.srv === s.seat) TTPhys.beginToss(R, TTPhys.serveShot(s.pad, s.team, sw.aim, pow, sw.ts, sw.ss, s.n === 4));
       } else if (s.L && s.L.ph === 'serve' && s.L.srv === s.seat && s.rt) {
-        const b = TTPhys.localServe(s.L, { seat: s.seat, pad: s.pad }, sw.aim, pow, sw.ts, sw.ss);
-        if (b) { s.L.hitAt = ttNow(); s.flash = { seat: s.seat, t: ttNow() }; s.rt.send({ t: 'sv', rid: s.L.rid, b: b, ht: ttHostNow(s) }); sfx.ttHit(pow); }
+        if (TTPhys.localToss(s.L, { seat: s.seat, pad: s.pad }, sw.aim, pow, sw.ts, sw.ss)) { s.servePow = pow; s.rt.send({ t: 'tz', rid: s.L.rid }); }
       }
     }
     function ttBindInput(s) {
@@ -2843,10 +2859,10 @@
       let hint = '';
       if (s.seat === -1) hint = '👀 You are watching';
       else if (s.au[s.seat] || ttAuto(s)) hint = '🤖 A robot is playing for you. Move your paddle to take over.';
-      else if (V.ph === 'serve' && V.srv === s.seat) hint = '🏓 Your serve: tap / Space (swipe forward = topspin, pull back = backspin, sideways = sidespin)';
+      else if (V.ph === 'serve' && V.srv === s.seat) hint = '🏓 Your serve: tap / Space to toss (swipe forward = topspin, pull back = backspin, sideways = sidespin)' + (s.n === 4 ? '. Doubles: it goes diagonally, your right half to theirs' : '');
       else if (V.ph === 'serve') hint = (s.game.players[V.srv] ? s.game.players[V.srv].name : '') + ' serves…';
       else if (V.ph === 'rally' && V.next === s.seat) hint = 'Your shot!';
-      else if (V.ph === 'rally' && s.n === 4 && V.next === (s.seat + 2) % 4) hint = 'Your partner’s shot';
+      else if (V.ph === 'rally' && s.n === 4 && V.next === (s.seat + 2) % 4) hint = 'Your partner’s shot: keep your paddle out of the ball’s way';
       if (hint !== s.hintShown) { s.hintShown = hint; $('ttHint').textContent = hint; }
     }
     function ttDraw(s, V, now) {

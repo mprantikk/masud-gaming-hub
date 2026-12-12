@@ -65,12 +65,13 @@
         const tn = -b.y / b.vy;
         if (tn >= 0 && tn <= t) {
           const zn = b.z + b.vz * tn - g * tn * tn / 2, xn = xAt(tn);
-          if (zn < C.NET && zn > -0.03 && Math.abs(xn) <= C.HW + C.POST) { t = tn; hit = 'net'; }
+          if (zn < C.NET && zn > -0.03 && Math.abs(xn) <= C.HW + C.POST) { t = tn; hit = zn > C.NET - 0.02 ? 'clip' : 'net'; }   // the top 2 cm: it clips the tape and rolls over
         }
       }
       if (!hit && b.z > C.FLOOR) { const tf = timeToZ(b, C.FLOOR); if (tf !== null && tf <= t) { t = tf; hit = 'floor'; } }
       move(b, t); left -= t;
       if (hit === 'table') { bounce(b); ev.push({ k: 'bounce', side: b.y < 0 ? 0 : 1 }); }
+      else if (hit === 'clip') { const fw = b.vy > 0 ? 1 : -1; b.y = fw * 0.002; b.vy *= 0.7; b.vx *= 0.8; b.vz = Math.max(Math.abs(b.vz) * 0.35, 0.3); b.ts = (b.ts || 0) * 0.5; ev.push({ k: 'clip' }); }
       else if (hit === 'net') { const back = b.vy > 0 ? -1 : 1; b.y = back * 0.012; b.vy = back * Math.abs(b.vy) * 0.12; b.vx *= 0.3; b.vz = Math.min(b.vz, 0) * 0.3; b.ts = 0; b.ss = 0; ev.push({ k: 'net' }); }
       else if (hit === 'floor') { b.z = C.FLOOR; b.vz = Math.abs(b.vz) * 0.45; b.vx *= 0.6; b.vy *= 0.6; b.ts = 0; b.ss = 0; if (b.vz < 0.35) b.vz = 0; ev.push({ k: 'floor' }); }
       if (b.z < C.FLOOR) { b.z = C.FLOOR; if (b.vz < 0) b.vz = 0; b.vx *= 0.98; b.vy *= 0.98; b.ts = 0; b.ss = 0; }
@@ -126,15 +127,22 @@
     out.vz += 1.1 * tin; out.bh = a.bh ? 1 : 0; out.sm = sm;
     return out;
   }
+  /** Doubles: each half of a side, split by the centre line, as seen by its own team. My right half is +x for team 0. */
+  const rightSign = team => dirOf(team);
+  /** Is x in `team`'s right half? (The centre line belongs to both halves; the ball is 2 cm across.) */
+  const inRightHalf = (x, team) => x * rightSign(team) >= -0.02;
   /**
    * A serve from behind the server's end: it bounces on the server's half first, then on the other half.
-   * aimX -1..1, power 0..1, ts/ss spin (-1..1). The flight is worked out backwards through the first bounce, spin and all.
+   * aimX -1..1 (world x), power 0..1, ts/ss spin (-1..1). The flight is worked out backwards through the first bounce, spin and all.
+   * dbl (doubles): the serve goes diagonally, from the server's right half to the receiver's right half.
    */
-  function serveShot(pad, team, aimX, power, ts, ss) {
+  function serveShot(pad, team, aimX, power, ts, ss, dbl) {
     const dir = dirOf(team), p = clamp(power || 0, 0, 1);
     ts = clamp(ts || 0, -1, 1); ss = clamp(ss || 0, -1, 1);
-    const sx = clamp(pad.x, -0.85, 0.85), sy = -dir * clamp(Math.abs(pad.y), C.HL + 0.05, 1.6);
-    let P2x = clamp(aimX || 0, -1, 1) * 0.55; const P2y = dir * (0.7 + 0.45 * p), P1y = -dir * 0.8;
+    let sx = clamp(pad.x, -0.85, 0.85); const sy = -dir * clamp(Math.abs(pad.y), C.HL + 0.05, 1.6);
+    let P2x = clamp(aimX || 0, -1, 1) * 0.55; const P2y = dir * (0.7 + 0.45 * p), P1y = -dir * (dbl ? 1.0 : 0.8);
+    const rs = rightSign(team), rr = rightSign(1 - team);   // the server's right is +rs, the receiver's right is +rr (= -rs)
+    if (dbl) { sx = rs * clamp(sx * rs, 0.2, 0.85); P2x = rr * clamp(0.38 - (aimX || 0) * rs * 0.25, 0.12, 0.62); }
     const g1 = gOf(ts), g2 = gOf(ts * 0.6), fy = ts > 0 ? 1 + 0.15 * ts : 1 + 0.25 * ts, ez = C.E * (1 - 0.12 * ts);
     let T2 = 0.6 - 0.12 * p, vy = 0, vz2 = 0, T1 = 0, vzPre = 0, z0 = 0;
     for (let i = 0; i < 40; i++, T2 += 0.03) {
@@ -145,9 +153,19 @@
     }
     const a1 = KS * ss, a2 = KS * ss * 0.6;
     const vxFor = tx => (tx - sx - a1 * T1 * T1 / 2 - (a1 * T1 + 0.3 * ss) * T2 - a2 * T2 * T2 / 2) / (T1 + T2);
+    const p1 = vx => sx + vx * T1 + a1 * T1 * T1 / 2;
     let vx0 = vxFor(P2x);
-    const P1x = sx + vx0 * T1 + a1 * T1 * T1 / 2, over = Math.abs(P1x) - 0.66;
-    if (over > 0) vx0 = vxFor(clamp(P2x - Math.sign(P1x) * over * (T1 + T2) / T1, -0.7, 0.7));   // keep the first bounce on the table
+    const over = Math.abs(p1(vx0)) - 0.66;
+    if (over > 0) vx0 = vxFor(clamp(P2x - Math.sign(p1(vx0)) * over * (T1 + T2) / T1, -0.7, 0.7));   // keep the first bounce on the table
+    if (dbl) {   // both bounces must stay in their right halves: move the target and then the server towards the sides
+      for (let i = 0; i < 30; i++) {
+        const x1 = p1(vx0), x2 = P2x;
+        if (x1 * rs >= 0.08 && x1 * rs <= 0.68 && x2 * rr >= 0.08) break;
+        if (x1 * rs < 0.08) { if (P2x * rr > 0.14) P2x -= rr * 0.04; else sx = rs * Math.min(0.85, sx * rs + 0.05); }
+        else if (x1 * rs > 0.68) P2x += rr * 0.04;
+        vx0 = vxFor(P2x);
+      }
+    }
     return ball(sx, sy, z0, vx0, vy / fy, vzPre + g1 * T1, ts, ss);
   }
   /**
@@ -185,7 +203,7 @@
   function newRally(n) {
     const pads = []; for (let s = 0; s < n; s++) pads.push(homePad(n, s));
     const R = { n: n, t: 0, ph: 'serve', phAt: 0, rid: 0, srv: 0, rcv: 1, ord: [0, 1], oi: 0, next: 0, hTeam: 0, hitter: 0, hits: 0,
-      b: ball(0, -1.5, 0.2), bc: [0, 0], serve: false, sb: 0, tried: false, pads: pads, pend: null, pendPt: null, wt: -1, why: '', lastHitAt: 0, ev: [], bot: [] };
+      b: ball(0, -1.5, 0.2), bc: [0, 0], serve: false, sb: 0, tried: false, pads: pads, pend: null, pendPt: null, wt: -1, why: '', lastHitAt: 0, ev: [], bot: [], toss: null, clip: false, qtried: false };
     newPoint(R, 0, 1);
     return R;
   }
@@ -194,23 +212,44 @@
     R.rid++; R.ph = 'serve'; R.phAt = R.t; R.srv = srv; R.rcv = rcv;
     R.ord = R.n === 4 ? [srv, rcv, (srv + 2) % 4, (rcv + 2) % 4] : [srv, rcv];
     R.oi = 0; R.next = srv; R.hTeam = teamOf(srv); R.hitter = srv; R.hits = 0; R.bc = [0, 0]; R.serve = false; R.sb = 0; R.tried = false;
-    R.pend = null; R.pendPt = null; R.wt = -1; R.why = '';
+    R.pend = null; R.pendPt = null; R.wt = -1; R.why = ''; R.toss = null; R.clip = false; R.qtried = false;
     holdBall(R);
   }
-  function holdBall(R) {
-    const p = R.pads[R.srv], d = dirOf(teamOf(R.srv));
-    R.b = ball(clamp(p.x, -0.85, 0.85), p.y + d * 0.07, 0.2 + 0.05 * Math.sin(R.t * 5));
+  // ---- the toss: the ball rises from the open palm (more than 16 cm) and is served as it comes down ----
+  const PALM_Z = 0.12;
+  function tossUp(zHit) { return Math.sqrt(2 * C.G * Math.max(0.22, zHit - PALM_Z + 0.08)); }
+  /** Seconds from the toss until the falling ball reaches the serve's contact height zHit. */
+  function tossTime(zHit) { const v = tossUp(zHit), d = v * v - 2 * C.G * (zHit - PALM_Z); return (v + Math.sqrt(Math.max(0, d))) / C.G; }
+  function tossZ(zHit, t) { const v = tossUp(zHit); return PALM_Z + v * t - C.G * t * t / 2; }
+  /** Where the ball is while the server holds or tosses it (x, y: the palm, or the planned serve's start). */
+  function heldBall(pad, team, toss, t) {
+    const d = dirOf(team);
+    if (toss) { const b = toss.b, zh = b ? b.z : 0.25; return ball(b ? b.x : clamp(pad.x, -0.85, 0.85), b ? b.y : pad.y + d * 0.07, Math.max(PALM_Z, tossZ(zh, t))); }
+    return ball(clamp(pad.x, -0.85, 0.85), pad.y + d * 0.07, PALM_Z + 0.02 * Math.sin(t * 5));
+  }
+  function holdBall(R) { R.b = heldBall(R.pads[R.srv], teamOf(R.srv), R.toss, R.toss ? R.t - R.toss.at : R.t); }
+  /** The server tosses; ball b (planned with serveShot) is served when the toss comes down to it. */
+  function beginToss(R, b) {
+    if (R.ph !== 'serve' || (R.toss && R.toss.b)) return false;
+    R.toss = { at: R.t, b: copyBall(b) }; R.ev.push({ k: 'toss', seat: R.srv });
+    return true;
+  }
+  /** A guest's toss (its serve follows in a moment): show it on the host's table. */
+  function remoteToss(R, seat, m) {
+    if (R.ph !== 'serve' || R.srv !== seat || m.rid !== R.rid || R.toss) return false;
+    R.toss = { at: R.t, b: null }; return true;
   }
   function startServe(R, b) {
     if (R.ph !== 'serve') return false;
     R.b = copyBall(b); R.ph = 'rally'; R.phAt = R.t; R.serve = true; R.sb = 0; R.hTeam = teamOf(R.srv); R.hitter = R.srv;
     R.hits = 1; R.oi = 1; R.next = R.ord[1]; R.bc = [0, 0]; R.tried = false; R.lastHitAt = R.t; R.pend = null; R.pendPt = null;
+    R.toss = null; R.clip = false; R.qtried = false;
     R.ev.push({ k: 'hit', seat: R.srv, serve: true });
     return true;
   }
   function doHit(R, seat, b) {
     R.b = b; R.hits++; R.hTeam = teamOf(seat); R.hitter = seat; R.bc = [0, 0]; R.serve = false;
-    R.oi = (R.oi + 1) % R.ord.length; R.next = R.ord[R.oi]; R.tried = false; R.lastHitAt = R.t; R.pend = null; R.pendPt = null;
+    R.oi = (R.oi + 1) % R.ord.length; R.next = R.ord[R.oi]; R.tried = false; R.qtried = false; R.lastHitAt = R.t; R.pend = null; R.pendPt = null;
     R.ev.push({ k: 'hit', seat: seat });
   }
   /** The rally is over. A "missed" point waits while a guest's hit may still be on its way. */
@@ -220,6 +259,14 @@
     R.ph = 'point'; R.wt = team; R.why = why; R.phAt = R.t; R.pend = null; R.pendPt = null;
     R.ev.push({ k: 'point', team: team, why: why });
   }
+  /** A serve that touched the net and still landed right: no point, the same player serves again. */
+  function letServe(R) {
+    if (R.ph !== 'rally') return;
+    R.ph = 'point'; R.wt = -1; R.why = 'Let: the serve touched the net. Serve again'; R.phAt = R.t; R.pend = null; R.pendPt = null;
+    R.ev.push({ k: 'point', team: -1, why: R.why, let: true });
+  }
+  /** Did the ball touch this paddle's face (smaller than the reach for a shot)? */
+  function touches(b, pad) { return Math.abs(b.x - pad.x) <= 0.11 && b.z >= -0.06 && b.z <= 0.6; }
   function tryHit(R, s, io) {
     const p = R.pads[s];
     if (!canHit(R.b, p)) { R.ev.push({ k: 'miss', seat: s }); return false; }
@@ -233,21 +280,36 @@
     for (let i = 0; i < ev.length && R.ph === 'rally'; i++) {
       const e = ev[i], h = R.hTeam, r = 1 - h; R.ev.push(e);
       if (e.k === 'bounce') {
-        if (R.serve && R.sb === 0) { if (e.side === h) R.sb = 1; else award(R, r, 'Fault: a serve must bounce on your own side first'); }
+        if (R.serve && R.sb === 0) {
+          if (e.side !== h) award(R, r, 'Fault: a serve must bounce on your own side first');
+          else if (R.n === 4 && !inRightHalf(R.b.x, h)) award(R, r, 'Fault: in doubles the serve starts from your right half');
+          else R.sb = 1;
+        }
         else if (e.side === h) award(R, r, R.serve ? 'Fault: the serve bounced twice on the server’s side' : 'The ball bounced on the hitter’s own side');
+        else if (R.serve && R.bc[r] === 0 && R.n === 4 && !inRightHalf(R.b.x, r)) award(R, r, 'Fault: in doubles the serve must land in the receiver’s right half (diagonally)');
+        else if (R.serve && R.bc[r] === 0 && R.clip) letServe(R);
         else if (++R.bc[r] >= 2) award(R, h, 'The ball bounced twice');
+      } else if (e.k === 'clip') { if (R.serve) R.clip = true;
       } else if (e.k === 'floor') {
         if (R.bc[r] >= 1) award(R, h, 'Missed the ball', true); else award(R, r, R.serve ? 'Fault: the serve went out' : 'Out!');
       }
     }
     if (R.ph === 'rally' && (Math.abs(R.b.y) > 4.5 || Math.abs(R.b.x) > 3.5)) { const r = 1 - R.hTeam; if (R.bc[r] >= 1) award(R, R.hTeam, 'Missed the ball', true); else award(R, r, 'Out!'); }
-    if (R.ph === 'rally' && !R.tried) {
-      const s = R.next, p = R.pads[s], team = teamOf(s);
-      if (crossed(prevY, R.b, p.y, team)) {
-        R.tried = true;
-        if (R.bc[team] >= 1) { if (io.ctl(s) === 'remote') R.pend = { seat: s, at: R.t }; else tryHit(R, s, io); }
-      }
-    }
+    if (R.ph !== 'rally') return;
+    const s = R.next, p = R.pads[s], team = teamOf(s);
+    const mine = () => {
+      if (R.ph !== 'rally' || R.tried || !crossed(prevY, R.b, p.y, team)) return;
+      R.tried = true;
+      if (R.bc[team] >= 1) { if (io.ctl(s) === 'remote') R.pend = { seat: s, at: R.t }; else tryHit(R, s, io); }
+    };
+    // doubles: partners take turns, so the partner must keep out of the way. The ball meets whoever stands nearer the net first.
+    const q = R.n === 4 ? (s + 2) % 4 : -1, qp = q >= 0 ? R.pads[q] : null;
+    const partner = () => {
+      if (!qp || R.ph !== 'rally' || R.qtried || R.hTeam === team || R.pend || !crossed(prevY, R.b, qp.y, team)) return;
+      R.qtried = true;
+      if (R.bc[team] >= 1 && touches(R.b, qp)) { R.ev.push({ k: 'touch', seat: q }); award(R, 1 - team, 'Out of turn: it was the partner’s shot (partners take turns)'); }
+    };
+    if (qp && Math.abs(qp.y) < Math.abs(p.y)) { partner(); mine(); } else { mine(); partner(); }
   }
   /**
    * The host's clock tick. io = { ctl(seat) -> 'local' | 'remote' | 'bot', rnd() -> 0..1 }.
@@ -257,9 +319,11 @@
     R.t += dt;
     for (let s = 0; s < R.n; s++) if (io.ctl(s) === 'bot') botMove(R, s, dt, io);
     if (R.ph === 'serve') {
-      holdBall(R);
       const c = io.ctl(R.srv), wait = R.t - R.phAt;
-      if ((c === 'bot' && wait > 0.9) || (c === 'local' && wait > 9) || (c === 'remote' && wait > 12)) startServe(R, botServe(R, io));
+      if (R.toss && R.toss.b && R.t - R.toss.at >= tossTime(R.toss.b.z)) { startServe(R, R.toss.b); return; }
+      if (R.toss && !R.toss.b && R.t - R.toss.at > 2.5) R.toss = null;   // a guest's serve never came
+      if ((c === 'bot' && wait > 0.5) || (c === 'local' && wait > 9) || (c === 'remote' && wait > 12)) { if (R.toss && !R.toss.b) R.toss = null; beginToss(R, botServe(R, io)); }
+      holdBall(R);
     } else if (R.ph === 'rally') {
       stepRally(R, dt, io);
       if (R.ph === 'rally' && R.pend) {
@@ -311,6 +375,11 @@
       }
       tx = R.t - R.lastHitAt > bt.react && bt.pred ? bt.pred.x + bt.err : p.x;
     } else if (R.ph === 'rally' && R.n === 4 && R.next === s) tx = R.b.x * 0.6;   // my turn next: get behind the ball
+    else if (R.ph === 'rally' && R.n === 4 && R.hTeam !== team && teamOf(R.next) === team) {   // my partner's shot: step out of the ball's way
+      const key = 'q' + R.rid + ':' + R.hits;
+      if (bt.key !== key) { bt.key = key; bt.pred = predictCross(R.b, p.y, team); }
+      if (bt.pred) { const side = Math.sign(home.x - bt.pred.x) || Math.sign(home.x) || 1; tx = clamp(bt.pred.x + side * 0.5, -C.XMAX, C.XMAX); }
+    }
     const sp = L.sp, mx = clamp(tx - p.x, -sp * dt, sp * dt), my = clamp(home.y - p.y, -1.2 * dt, 1.2 * dt);
     p.x += mx; p.y += my; p.vx = mx / dt; p.vy = my / dt;
   }
@@ -326,7 +395,7 @@
   }
   function botServe(R, io) {
     const L = levelOf(io, R.srv);
-    return serveShot(R.pads[R.srv], teamOf(R.srv), io.rnd() * 2 - 1, io.rnd() * 0.6, (io.rnd() * 2 - 1) * L.top * 0.8, (io.rnd() * 2 - 1) * L.ss);
+    return serveShot(R.pads[R.srv], teamOf(R.srv), io.rnd() * 2 - 1, io.rnd() * 0.6, (io.rnd() * 2 - 1) * L.top * 0.8, (io.rnd() * 2 - 1) * L.ss, R.n === 4);
   }
 
   // ---------------------------------------------------------------- guests
@@ -346,7 +415,22 @@
    */
   function localStep(L, dt, me) {
     const out = [];
-    if (L.ph === 'serve') { const p = me && me.seat === L.srv && me.pad ? me.pad : L.pads[L.srv]; if (p) { const d = dirOf(teamOf(L.srv)); L.b = ball(clamp(p.x, -0.85, 0.85), p.y + d * 0.07, 0.2); } return out; }
+    if (L.ph === 'serve') {   // my serve: I hold and toss the ball here; someone else's: the host's updates show their toss
+      L.tt = (L.tt || 0) + dt;
+      if (!(me && me.seat === L.srv && me.pad)) return out;
+      const team = teamOf(L.srv);
+      if (L.toss) {
+        L.toss.t += dt;
+        if (L.toss.t >= tossTime(L.toss.b.z)) {
+          const b = L.toss.b; L.toss = null;
+          L.ph = 'rally'; L.b = copyBall(b); L.sv = 1; L.sb = 0; L.hm = team; L.hits = 1; L.bc = [0, 0]; L.nx = -1; L.tried = false;
+          out.push({ k: 'served', seat: me.seat, mine: true, b: ballArr(b) });
+          return out;
+        }
+        L.b = heldBall(me.pad, team, L.toss, L.toss.t);
+      } else L.b = heldBall(me.pad, team, null, L.tt);
+      return out;
+    }
     if (L.ph !== 'rally' && L.ph !== 'point') return out;
     const ev = [];
     for (let left = dt; left > 1e-9;) {
@@ -369,10 +453,16 @@
     }
     return out;
   }
-  /** My serve as a guest: returns the ball to send to the host (or null if it is not my serve). */
+  /** My toss as a guest: the serve (sent to the host as a 'served' event from localStep) follows when the ball comes down. */
+  function localToss(L, me, aimX, power, ts, ss) {
+    if (L.ph !== 'serve' || L.srv !== me.seat || L.toss) return false;
+    L.toss = { t: 0, b: serveShot(me.pad, teamOf(me.seat), aimX, power, ts, ss, (L.pads || []).length === 4) };
+    return true;
+  }
+  /** My serve as a guest at once (no toss): returns the ball to send to the host (or null if it is not my serve). */
   function localServe(L, me, aimX, power, ts, ss) {
     if (L.ph !== 'serve' || L.srv !== me.seat) return null;
-    const team = teamOf(me.seat), b = serveShot(me.pad, team, aimX, power, ts, ss);
+    const team = teamOf(me.seat), b = serveShot(me.pad, team, aimX, power, ts, ss, (L.pads || []).length === 4);
     L.ph = 'rally'; L.b = b; L.sv = 1; L.sb = 0; L.hm = team; L.hits = 1; L.bc = [0, 0]; L.nx = -1; L.tried = false;
     return ballArr(b);
   }
@@ -384,12 +474,13 @@
     if (L && L.rid === S.rid && L.ph === 'rally' && S.hits < L.hits && !L.stale) return null;
     const X = fromSnap(S);
     if (L && L.rid === S.rid && L.hits === S.hits && L.tried) X.tried = true;
+    if (L && L.rid === S.rid && L.ph === 'serve' && S.ph === 'serve') { X.toss = L.toss; X.tt = L.tt; }   // my toss goes on
     const out = localStep(X, clamp(age, 0, 0.4), me);
     return { L: X, out: out };
   }
 
   const api = { C: C, teamOf: teamOf, dirOf: dirOf, ball: ball, copyBall: copyBall, adv: adv, aimShot: aimShot, returnShot: returnShot, serveShot: serveShot,
-    shotParams: shotParams, serveFromSwipe: serveFromSwipe, shotName: shotName, onBackhand: onBackhand, gOf: gOf, ballArr: ballArr, LEVELS: LEVELS,
+    shotParams: shotParams, inRightHalf: inRightHalf, beginToss: beginToss, remoteToss: remoteToss, localToss: localToss, tossTime: tossTime, serveFromSwipe: serveFromSwipe, shotName: shotName, onBackhand: onBackhand, gOf: gOf, ballArr: ballArr, LEVELS: LEVELS,
     canHit: canHit, crossed: crossed, clampView: clampView, homePad: homePad, newRally: newRally, newPoint: newPoint, holdBall: holdBall,
     startServe: startServe, tick: tick, stepRally: stepRally, remoteHit: remoteHit, remoteServe: remoteServe, predictCross: predictCross,
     botServe: botServe, botAim: botAim, snap: snap, fromSnap: fromSnap, localStep: localStep, localServe: localServe, reconcile: reconcile };

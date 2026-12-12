@@ -21,9 +21,26 @@ const eq = (a, b, m) => assert.strictEqual(JSON.stringify(a), JSON.stringify(b),
   for (let i = 0; i < 11; i++) r = ctx.ttPointCore_(st, 1);
   assert(r.matchWon && st.phase === 'over' && st.winnerTeam === 1, 'best of 3: two games win');
   // 2v2 order: A1, B1, A2, B2 (the receiver serves next)
-  st = ctx.ttInit_(4, 1); const order = [];
-  for (let i = 0; i < 8; i++) { if (i % 2 === 0) order.push(st.server + '>' + st.receiver); ctx.ttPointCore_(st, 0); }
-  eq(order, ['0>1', '1>2', '2>3', '3>0']);
+  st = ctx.ttInit_(4, 3); const order = [];
+  for (let i = 0; i < 8; i++) { if (i % 2 === 0) order.push(st.server + '>' + st.receiver); ctx.ttPointCore_(st, i % 2); }
+  eq(order, ['0>1', '1>2', '2>3', '3>0'], 'A>X, X>B, B>Y, Y>A');
+  // the next game: the other pair serves first, and its server receives from the player who served to them (A)
+  st = ctx.ttInit_(4, 3); for (let i = 0; i < 11; i++) ctx.ttPointCore_(st, 0);
+  assert.strictEqual(st.gi, 1); eq([st.server, st.receiver], [1, 0], 'game 2: X serves to A');
+  const g2 = []; for (let i = 0; i < 8; i++) { if (i % 2 === 0) g2.push(st.server + '>' + st.receiver); ctx.ttPointCore_(st, i % 2); }
+  eq(g2, ['1>0', '0>3', '3>2', '2>1']);
+  // deciding game: at 5 the pair due to receive changes its order of receiving (ends change too)
+  st = ctx.ttInit_(4, 3); st.gi = 2; st.games = [1, 1]; st.ord = [0, 1, 2, 3]; ctx.ttServe_(st);
+  let rr; for (let i = 0; i < 5; i++) rr = ctx.ttPointCore_(st, 0);
+  assert(rr.ends && st.swapped, 'ends change at 5 in the deciding game');
+  eq([st.server, st.receiver], [2, 1], 'B now serves to X instead of Y');
+  const dg = []; for (let i = 0; i < 6; i++) { dg.push(st.server + '>' + st.receiver); ctx.ttPointCore_(st, 1); }
+  eq(dg, ['2>1', '1>0', '1>0', '0>3', '0>3', '3>2'], 'the new order goes on');
+  assert(!ctx.ttPointCore_(st, 1).ends, 'only once');
+  // singles: ends change after a game and at 5 in the deciding game; best of 7 is allowed
+  st = ctx.ttInit_(2, 7); assert.strictEqual(st.bestOf, 7);
+  for (let i = 0; i < 10; i++) ctx.ttPointCore_(st, 0); assert(ctx.ttPointCore_(st, 0).ends, 'ends change after a game');
+  for (let i = 0; i < 4; i++) assert(!ctx.ttPointCore_(st, 1).ends);
   st = ctx.ttInit_(2, 1); for (let i = 0; i < 11; i++) r = ctx.ttPointCore_(st, 0);
   assert(r.matchWon && st.last.score[0] === 11, 'one game to 11');
 }
@@ -166,17 +183,99 @@ function rally(n, ctl) {
   assert(rallies.some(h => h.length >= 4), 'robots keep a rally going');
 }
 
+// ---------- doubles serve, lets, out-of-turn hits, the toss ----------
+{
+  const run = (R, io, sec) => { for (let i = 0; i < sec * 120 && R.ph === 'rally'; i++) T.tick(R, C.STEP, io); return R; };
+  const local = { ctl: () => 'local', rnd: Math.random, level: 2 };
+  // robots' doubles serves are always diagonal and legal
+  for (let k = 0; k < 40; k++) {
+    const R = T.newRally(4), srv = k % 4; T.newPoint(R, srv, (srv + 1) % 4);
+    T.startServe(R, T.botServe(R, { rnd: Math.random, level: 3 }));
+    const io = { ctl: s => (s === srv ? 'bot' : 'local'), rnd: Math.random, level: 2 };
+    R.pads.forEach((p, s) => { if (s !== srv) p.x = 3; });   // nobody returns it
+    run(R, io, 4);
+    assert.strictEqual(R.wt, T.teamOf(srv), 'serve ' + k + ': ' + R.why);
+  }
+  // a doubles serve straight down the line lands in the receiver's left half: fault
+  {
+    const R = T.newRally(4); T.newPoint(R, 0, 1);
+    T.startServe(R, T.serveShot({ x: 0.5, y: -1.75 }, 0, 1, 0.3));   // a singles serve to the same side
+    run(R, local, 4);
+    assert.strictEqual(R.wt, 1); assert(/right half/.test(R.why), R.why);
+    const S = T.newRally(4); T.newPoint(S, 0, 1);
+    T.startServe(S, T.serveShot({ x: -0.5, y: -1.75 }, 0, -1, 0.3));   // from the server's left half
+    run(S, local, 4); assert.strictEqual(S.wt, 1); assert(/your right half/.test(S.why), S.why);
+  }
+  // a serve that clips the net and lands right is a let: no point, the same player serves again
+  for (const dbl of [false, true]) {
+    const n = dbl ? 4 : 2, R = T.newRally(n); T.newPoint(R, 0, 1); R.pads.forEach((p, s) => { if (s) p.x = 3; });
+    const x = dbl ? 0.25 : 0, vx = dbl ? -1.6 : 0;   // doubles: from the right half towards the receiver's right half
+    T.startServe(R, T.ball(x, -0.4, 0.05, vx, 4, 1.245)); R.sb = 1;   // after its first bounce, it meets the top 1 cm of the net
+    const seen = []; for (let i = 0; i < 480 && R.ph === 'rally'; i++) { T.tick(R, C.STEP, local); R.ev.splice(0).forEach(e => seen.push(e.k)); }
+    assert(seen.includes('clip'), 'it clipped the net: ' + seen);
+    assert.strictEqual(R.wt, -1, (dbl ? 'doubles ' : '') + 'let: ' + R.why); assert(/Let/.test(R.why));
+    // and a clipped serve that lands in the wrong half is still a fault
+    if (dbl) {
+      const S = T.newRally(4); T.newPoint(S, 0, 1); S.pads.forEach((p, s) => { if (s) p.x = 3; });
+      T.startServe(S, T.ball(0.25, -0.4, 0.05, 0.8, 4, 1.245)); S.sb = 1;
+      for (let i = 0; i < 480 && S.ph === 'rally'; i++) T.tick(S, C.STEP, local);
+      assert.strictEqual(S.wt, 1, S.why); assert(/right half/.test(S.why));
+    }
+  }
+  { // a ball in a rally that clips the net rolls over and play goes on
+    const b = T.ball(0, -1.0, 0.2, 0, 3.5, 0.08), ev = []; let y = 0;
+    const c = T.copyBall(b); for (let i = 0; i < 100; i++) T.adv(c, C.STEP, ev);
+    assert(ev.some(e => e.k === 'clip') || ev.some(e => e.k === 'net'));
+  }
+  // out of turn: the partner standing nearer the net touches the ball on their partner's shot
+  {
+    const R = T.newRally(4); T.newPoint(R, 0, 1);
+    R.ph = 'rally'; R.serve = false; R.hTeam = 0; R.hitter = 0; R.hits = 2; R.ord = [0, 1, 2, 3]; R.oi = 1; R.next = 1;
+    R.b = T.aimShot(T.ball(0.2, -1.6, 0.2), -0.3, 0.9, 4);
+    const pr = T.predictCross(R.b, 1.5, 1);
+    R.pads[3].x = pr.x; R.pads[3].y = 1.5;    // Y stands in the way, nearer the net
+    R.pads[1].x = -1.2; R.pads[1].y = 1.9;    // X, whose shot it is, is behind
+    run(R, local, 3);
+    assert.strictEqual(R.wt, 0); assert(/Out of turn/.test(R.why), R.why);
+    // the right player nearer the net plays it: no fault, even with the partner behind in line
+    const S = T.newRally(4); T.newPoint(S, 0, 1);
+    S.ph = 'rally'; S.serve = false; S.hTeam = 0; S.hitter = 0; S.hits = 2; S.ord = [0, 1, 2, 3]; S.oi = 1; S.next = 1;
+    S.b = T.copyBall(R.b.y ? T.aimShot(T.ball(0.2, -1.6, 0.2), -0.3, 0.9, 4) : R.b);
+    const ps = T.predictCross(S.b, 1.5, 1);
+    S.pads[1].x = ps.x; S.pads[1].y = 1.5; S.pads[3].x = ps.x; S.pads[3].y = 1.9;
+    for (let i = 0; i < 120 && S.hits === 2; i++) T.tick(S, C.STEP, local);
+    assert.strictEqual(S.hits, 3, 'X hit it'); assert.strictEqual(S.ph, 'rally');
+  }
+  // the toss: the ball goes up more than 16 cm from the palm, and the serve follows as it comes down
+  {
+    const R = T.newRally(2); T.newPoint(R, 0, 1);
+    const b = T.serveShot(R.pads[0], 0, 0, 0.3); assert(T.beginToss(R, b));
+    let top = 0, t0 = R.t;
+    for (let i = 0; i < 240 && R.ph === 'serve'; i++) { T.tick(R, C.STEP, local); top = Math.max(top, R.b.z); }
+    assert.strictEqual(R.ph, 'rally', 'served'); assert(top - 0.12 >= 0.16, 'tossed ' + (top - 0.12).toFixed(2) + ' m');
+    const tt = R.t - t0; assert(Math.abs(tt - T.tossTime(b.z)) < 0.02, 'served as the ball comes down');
+  }
+  // a guest's toss: the serve is sent once the ball comes down
+  {
+    const L = T.fromSnap(T.snap(T.newRally(2))), me = { seat: 0, pad: { x: 0.2, y: -1.72, vx: 0, vy: 0 }, active: true };
+    assert(T.localToss(L, me, 0, 0.4, 0.3, 0)); let out = [];
+    for (let i = 0; i < 120 && !out.length; i++) out = T.localStep(L, C.STEP, me).filter(e => e.k === 'served');
+    assert(out.length === 1 && L.ph === 'rally' && Array.isArray(out[0].b));
+  }
+}
+
 // ---------- robots play whole matches (engine + live rally) ----------
 for (const n of [2, 4]) {
   const { ctx } = make(); const st = ctx.ttInit_(n, 1), R = T.newRally(n), io = { ctl: () => 'bot', rnd: Math.random, level: 2 };
   T.newPoint(R, st.server, st.receiver);
-  let hits = 0, points = 0;
+  let hits = 0, points = 0, outOfTurn = 0;
   for (let i = 0; i < 120 * 60 * 30 && st.phase === 'play'; i++) {
     T.tick(R, C.STEP, io);
-    R.ev.splice(0).forEach(e => { if (e.k === 'hit') hits++; if (e.k === 'point') { points++; ctx.ttPointCore_(st, e.team); } });
+    R.ev.splice(0).forEach(e => { if (e.k === 'hit') hits++; if (e.k === 'point') { if (/Out of turn/.test(e.why)) outOfTurn++; if (e.team === -1) return; points++; ctx.ttPointCore_(st, e.team); } });
     if (R.ph === 'point' && R.t - R.phAt > 1) T.newPoint(R, st.server, st.receiver);
   }
   assert.strictEqual(st.phase, 'over', 'robot match finished (' + n + ' players)');
+  assert(outOfTurn <= 1, 'robot partners keep out of the way: ' + outOfTurn);
   assert(hits / points > 2, 'rallies last more than a serve and a return: ' + (hits / points).toFixed(1));
 }
 
@@ -189,7 +288,7 @@ for (const n of [2, 4]) {
     T.newPoint(R, srv, 1);
     for (let i = 0; i < 120 * 60 * 10 && total < (m + 1) * 20; i++) {
       T.tick(R, C.STEP, io);
-      R.ev.splice(0).forEach(e => { if (e.k === 'point') { total++; if (e.team === hard) hardWins++; } });
+      R.ev.splice(0).forEach(e => { if (e.k === 'point' && e.team !== -1) { total++; if (e.team === hard) hardWins++; } });
       if (R.ph === 'point' && R.t - R.phAt > 0.3) { srv = 1 - srv; T.newPoint(R, srv, 1 - srv); }
     }
   }

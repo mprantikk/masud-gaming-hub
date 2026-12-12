@@ -800,6 +800,7 @@
               <option value="1">1 game to 11 points</option>
               <option value="3" selected>Best of 3 games</option>
               <option value="5">Best of 5 games</option>
+              <option value="7">Best of 7 games</option>
             </select>
             <label class="field-label">Robot level <span class="tiny">(for robot players)</span></label>
             <select id="ttLevel" class="field" onchange="store.set('mgh_ttlevel', this.value)">
@@ -897,7 +898,7 @@
           <div id="ttBanner" class="tt-banner hidden"></div>
           <div id="ttHint" class="tt-hint"></div>
         </div>
-        <p class="tiny tt-help">Move your paddle with your finger or mouse (or the arrow keys) and be where the ball comes after it bounces on your side. How you move the paddle as you hit makes the shot: <b>swipe towards the net</b> = topspin drive (harder = faster; on a high ball = smash 💥), <b>pull the paddle back towards you</b> = chop with backspin ✂️, <b>hold still</b> = block, <b>swipe sideways</b> = sidespin ↪ (it aims that way and curves). A ball on your left is a backhand (the paddle turns black side). Spin on the ball you receive matters: lift a chop (blue trail) with a forward swipe or it drops into the net; block or chop a topspin ball (orange trail) or it flies long. Serve: tap = plain, swipe forward = long topspin serve, pull back = short backspin serve, sideways = sidespin serve. In 2 vs 2, partners take turns to hit.</p>
+        <p class="tiny tt-help">Move your paddle with your finger or mouse (or the arrow keys) and be where the ball comes after it bounces on your side. How you move the paddle as you hit makes the shot: <b>swipe towards the net</b> = topspin drive (harder = faster; on a high ball = smash 💥), <b>pull the paddle back towards you</b> = chop with backspin ✂️, <b>hold still</b> = block, <b>swipe sideways</b> = sidespin ↪ (it aims that way and curves). A ball on your left is a backhand (the paddle turns black side). Spin on the ball you receive matters: lift a chop (blue trail) with a forward swipe or it drops into the net; block or chop a topspin ball (orange trail) or it flies long. Serve: tap to toss the ball up from your open palm and it is served as it comes down (tap = plain, swipe forward = long topspin serve, pull back = short backspin serve, sideways = sidespin serve). A serve that touches the net and still lands right is a <b>let</b>: serve again. 2 serves each, 1 each from 10-10; games to 11 (win by 2). <b>Doubles (2 vs 2):</b> every serve goes diagonally from the server’s right half to the receiver’s right half; partners must take turns (A → X → B → Y), so keep your paddle out of the ball’s way on your partner’s shot or you lose the point; after 2 points the receiver serves next and the server’s partner receives. Ends change after each game and at 5 in the deciding game.</p>
         <div class="react-bar" id="reactBarTT"></div>
         <div class="game-controls"><button class="btn btn-danger" id="resignTT" type="button" onclick="resignCurrent()">Resign</button></div>
       </section>
@@ -1494,7 +1495,7 @@ function newId_() { return (CONFIG.HOST_TAG ? CONFIG.HOST_TAG + '-' : '') + 'g' 
 function gameTitle_(g) { return ({ ludo: 'Ludo', chess: 'Chess', t29: 'Twenty-Nine (29)', mono: 'Monopoly', tt: 'Table Tennis' }[g.type] || 'a game') + (g.mode === 'TEAM' ? ' (2v2 teams)' : g.mode === 'QUICK' ? ' (quick)' : ''); }
 
 /**
- * opts: { type:'ludo'|'chess'|'t29'|'mono'|'tt', mode:'CLASSIC'|'QUICK'|'TEAM', playerCount, bet, bestOf (tt: 1, 3 or 5), level (tt robots: 1 easy, 2 medium, 3 hard),
+ * opts: { type:'ludo'|'chess'|'t29'|'mono'|'tt', mode:'CLASSIC'|'QUICK'|'TEAM', playerCount, bet, bestOf (tt: 1, 3, 5 or 7), level (tt robots: 1 easy, 2 medium, 3 hard),
  *         slots:[ {email,name} | {bot:true} | {open:true} ... ] }   (slots = the seats after yours, in seat order)
  * TEAM mode seat order: you (red), opponent 1 (green), your teammate (yellow), opponent 2 (blue).
  * An invited seat waits for that player to join; an open seat is taken by whoever opens the match link first.
@@ -2199,22 +2200,32 @@ function botChoose_(state, color) {
 // Table tennis: the rally itself runs live in the host's browser (src/tt.js); the engine keeps the score.
 // Seats: team = seat % 2 (1v1: seat 0 vs seat 1; 2v2: seats 0+2 vs seats 1+3).
 // ----------------------------------------------------------------------------
-function ttBestOf_(v) { v = Number(v); return v === 3 || v === 5 ? v : 1; }
+function ttBestOf_(v) { v = Number(v); return v === 3 || v === 5 || v === 7 ? v : 1; }
 function ttLevel_(v) { v = Number(v); return v === 1 || v === 3 ? v : 2; }
 function ttInit_(n, bestOf) {
   const st = { n: n, bestOf: ttBestOf_(bestOf), target: 11, score: [0, 0], games: [0, 0], gi: 0, seq: 0, phase: 'play', winnerTeam: -1, last: null };
-  ttServe_(st);
+  ttOrder_(st); ttServe_(st);
   return st;
 }
 /**
- * Who serves: two serves each, one each from 10-10 on. The first server changes every game.
- * 2v2 uses the ITTF order: the receiver becomes the next server, and the server's partner receives
- * (seat order 0, 1, 2, 3 alternates the teams, so server k is seat k and the receiver is seat k + 1).
+ * The serving order of a game (seats; 0 and 2 are one team, 1 and 3 the other). A pair of neighbours is server -> receiver:
+ * [A, X, B, Y] means A serves to X, then X to B, B to Y, Y to A (the receiver serves next, the server's partner receives).
+ * The other team serves first in the next game, and its first server receives from the player who served to them before:
+ * in doubles A, X, B, Y becomes X, A, Y, B.
  */
-function ttServe_(st) {
-  const pts = st.score[0] + st.score[1], k = (st.gi + (pts < 20 ? Math.floor(pts / 2) : 10 + (pts - 20))) % st.n;
-  st.server = k; st.receiver = (k + 1) % st.n;
+function ttOrder_(st) {
+  const odd = st.gi % 2 === 1;
+  st.ord = st.n === 4 ? (odd ? [1, 0, 3, 2] : [0, 1, 2, 3]) : (odd ? [1, 0] : [0, 1]);
+  st.swapped = false;
 }
+/** Who serves: two serves each, one each from 10-10 on, in the game's serving order (see ttOrder_). */
+function ttServe_(st) {
+  if (!st.ord) ttOrder_(st);
+  const pts = st.score[0] + st.score[1], k = (pts < 20 ? Math.floor(pts / 2) : 10 + (pts - 20)) % st.n;
+  st.server = st.ord[k]; st.receiver = st.ord[(k + 1) % st.n];
+}
+/** The deciding game (the last one the match can have): ends change when a pair first reaches 5 points. */
+function ttDeciding_(st) { return st.gi === st.bestOf - 1; }
 /** A point for `team`: 11 points (2 clear) win a game; the first to win most of the best-of games wins the match. */
 function ttPointCore_(st, team) {
   if (st.phase !== 'play') return { gameWon: false, matchWon: false };
@@ -2225,10 +2236,19 @@ function ttPointCore_(st, team) {
   if (a >= st.target && a - b >= 2) {
     gameWon = true; st.games[team]++; st.last = { gi: st.gi, winner: team, score: st.score.slice() };
     if (st.games[team] >= Math.floor(st.bestOf / 2) + 1) { matchWon = true; st.phase = 'over'; st.winnerTeam = team; }
-    else { st.gi++; st.score = [0, 0]; }
+    else { st.gi++; st.score = [0, 0]; ttOrder_(st); }
   }
+  let ends = gameWon && !matchWon;   // ends change after every game...
   ttServe_(st);
-  return { gameWon: gameWon, matchWon: matchWon };
+  if (!gameWon && ttDeciding_(st) && !st.swapped && Math.max(st.score[0], st.score[1]) >= 5) {   // ...and at 5 in the deciding game
+    st.swapped = true; ends = true;
+    if (st.n === 4) {   // the pair due to receive next changes its order of receiving
+      const r = st.receiver, i = st.ord.indexOf(r), j = st.ord.indexOf((r + 2) % 4);
+      st.ord[i] = st.ord[j]; st.ord[j] = r;
+      ttServe_(st);
+    }
+  }
+  return { gameWon: gameWon, matchWon: matchWon, ends: ends };
 }
 function ttTeamSeats_(g, team) { return g.players.map(function (p, i) { return i; }).filter(function (i) { return i % 2 === team; }); }
 /**
@@ -2246,7 +2266,7 @@ function ttPoint(email, id, team, seq) {
       const st = g.state, wt = st.winnerTeam, w = ttTeamSeats_(g, wt), by = st.bestOf === 1 ? st.last.score : st.games;
       finish_(g, w, winLabel_(g, w) + ' ' + by[wt] + '-' + by[1 - wt]);
     } else saveGame_(g);
-    return { ok: true, game: pub_(g), gameWon: r.gameWon, matchWon: r.matchWon };
+    return { ok: true, game: pub_(g), gameWon: r.gameWon, matchWon: r.matchWon, ends: r.ends };
   });
 }
 
@@ -3464,12 +3484,13 @@ window.HubNet = (function () {
         const tn = -b.y / b.vy;
         if (tn >= 0 && tn <= t) {
           const zn = b.z + b.vz * tn - g * tn * tn / 2, xn = xAt(tn);
-          if (zn < C.NET && zn > -0.03 && Math.abs(xn) <= C.HW + C.POST) { t = tn; hit = 'net'; }
+          if (zn < C.NET && zn > -0.03 && Math.abs(xn) <= C.HW + C.POST) { t = tn; hit = zn > C.NET - 0.02 ? 'clip' : 'net'; }   // the top 2 cm: it clips the tape and rolls over
         }
       }
       if (!hit && b.z > C.FLOOR) { const tf = timeToZ(b, C.FLOOR); if (tf !== null && tf <= t) { t = tf; hit = 'floor'; } }
       move(b, t); left -= t;
       if (hit === 'table') { bounce(b); ev.push({ k: 'bounce', side: b.y < 0 ? 0 : 1 }); }
+      else if (hit === 'clip') { const fw = b.vy > 0 ? 1 : -1; b.y = fw * 0.002; b.vy *= 0.7; b.vx *= 0.8; b.vz = Math.max(Math.abs(b.vz) * 0.35, 0.3); b.ts = (b.ts || 0) * 0.5; ev.push({ k: 'clip' }); }
       else if (hit === 'net') { const back = b.vy > 0 ? -1 : 1; b.y = back * 0.012; b.vy = back * Math.abs(b.vy) * 0.12; b.vx *= 0.3; b.vz = Math.min(b.vz, 0) * 0.3; b.ts = 0; b.ss = 0; ev.push({ k: 'net' }); }
       else if (hit === 'floor') { b.z = C.FLOOR; b.vz = Math.abs(b.vz) * 0.45; b.vx *= 0.6; b.vy *= 0.6; b.ts = 0; b.ss = 0; if (b.vz < 0.35) b.vz = 0; ev.push({ k: 'floor' }); }
       if (b.z < C.FLOOR) { b.z = C.FLOOR; if (b.vz < 0) b.vz = 0; b.vx *= 0.98; b.vy *= 0.98; b.ts = 0; b.ss = 0; }
@@ -3525,15 +3546,22 @@ window.HubNet = (function () {
     out.vz += 1.1 * tin; out.bh = a.bh ? 1 : 0; out.sm = sm;
     return out;
   }
+  /** Doubles: each half of a side, split by the centre line, as seen by its own team. My right half is +x for team 0. */
+  const rightSign = team => dirOf(team);
+  /** Is x in `team`'s right half? (The centre line belongs to both halves; the ball is 2 cm across.) */
+  const inRightHalf = (x, team) => x * rightSign(team) >= -0.02;
   /**
    * A serve from behind the server's end: it bounces on the server's half first, then on the other half.
-   * aimX -1..1, power 0..1, ts/ss spin (-1..1). The flight is worked out backwards through the first bounce, spin and all.
+   * aimX -1..1 (world x), power 0..1, ts/ss spin (-1..1). The flight is worked out backwards through the first bounce, spin and all.
+   * dbl (doubles): the serve goes diagonally, from the server's right half to the receiver's right half.
    */
-  function serveShot(pad, team, aimX, power, ts, ss) {
+  function serveShot(pad, team, aimX, power, ts, ss, dbl) {
     const dir = dirOf(team), p = clamp(power || 0, 0, 1);
     ts = clamp(ts || 0, -1, 1); ss = clamp(ss || 0, -1, 1);
-    const sx = clamp(pad.x, -0.85, 0.85), sy = -dir * clamp(Math.abs(pad.y), C.HL + 0.05, 1.6);
-    let P2x = clamp(aimX || 0, -1, 1) * 0.55; const P2y = dir * (0.7 + 0.45 * p), P1y = -dir * 0.8;
+    let sx = clamp(pad.x, -0.85, 0.85); const sy = -dir * clamp(Math.abs(pad.y), C.HL + 0.05, 1.6);
+    let P2x = clamp(aimX || 0, -1, 1) * 0.55; const P2y = dir * (0.7 + 0.45 * p), P1y = -dir * (dbl ? 1.0 : 0.8);
+    const rs = rightSign(team), rr = rightSign(1 - team);   // the server's right is +rs, the receiver's right is +rr (= -rs)
+    if (dbl) { sx = rs * clamp(sx * rs, 0.2, 0.85); P2x = rr * clamp(0.38 - (aimX || 0) * rs * 0.25, 0.12, 0.62); }
     const g1 = gOf(ts), g2 = gOf(ts * 0.6), fy = ts > 0 ? 1 + 0.15 * ts : 1 + 0.25 * ts, ez = C.E * (1 - 0.12 * ts);
     let T2 = 0.6 - 0.12 * p, vy = 0, vz2 = 0, T1 = 0, vzPre = 0, z0 = 0;
     for (let i = 0; i < 40; i++, T2 += 0.03) {
@@ -3544,9 +3572,19 @@ window.HubNet = (function () {
     }
     const a1 = KS * ss, a2 = KS * ss * 0.6;
     const vxFor = tx => (tx - sx - a1 * T1 * T1 / 2 - (a1 * T1 + 0.3 * ss) * T2 - a2 * T2 * T2 / 2) / (T1 + T2);
+    const p1 = vx => sx + vx * T1 + a1 * T1 * T1 / 2;
     let vx0 = vxFor(P2x);
-    const P1x = sx + vx0 * T1 + a1 * T1 * T1 / 2, over = Math.abs(P1x) - 0.66;
-    if (over > 0) vx0 = vxFor(clamp(P2x - Math.sign(P1x) * over * (T1 + T2) / T1, -0.7, 0.7));   // keep the first bounce on the table
+    const over = Math.abs(p1(vx0)) - 0.66;
+    if (over > 0) vx0 = vxFor(clamp(P2x - Math.sign(p1(vx0)) * over * (T1 + T2) / T1, -0.7, 0.7));   // keep the first bounce on the table
+    if (dbl) {   // both bounces must stay in their right halves: move the target and then the server towards the sides
+      for (let i = 0; i < 30; i++) {
+        const x1 = p1(vx0), x2 = P2x;
+        if (x1 * rs >= 0.08 && x1 * rs <= 0.68 && x2 * rr >= 0.08) break;
+        if (x1 * rs < 0.08) { if (P2x * rr > 0.14) P2x -= rr * 0.04; else sx = rs * Math.min(0.85, sx * rs + 0.05); }
+        else if (x1 * rs > 0.68) P2x += rr * 0.04;
+        vx0 = vxFor(P2x);
+      }
+    }
     return ball(sx, sy, z0, vx0, vy / fy, vzPre + g1 * T1, ts, ss);
   }
   /**
@@ -3584,7 +3622,7 @@ window.HubNet = (function () {
   function newRally(n) {
     const pads = []; for (let s = 0; s < n; s++) pads.push(homePad(n, s));
     const R = { n: n, t: 0, ph: 'serve', phAt: 0, rid: 0, srv: 0, rcv: 1, ord: [0, 1], oi: 0, next: 0, hTeam: 0, hitter: 0, hits: 0,
-      b: ball(0, -1.5, 0.2), bc: [0, 0], serve: false, sb: 0, tried: false, pads: pads, pend: null, pendPt: null, wt: -1, why: '', lastHitAt: 0, ev: [], bot: [] };
+      b: ball(0, -1.5, 0.2), bc: [0, 0], serve: false, sb: 0, tried: false, pads: pads, pend: null, pendPt: null, wt: -1, why: '', lastHitAt: 0, ev: [], bot: [], toss: null, clip: false, qtried: false };
     newPoint(R, 0, 1);
     return R;
   }
@@ -3593,23 +3631,44 @@ window.HubNet = (function () {
     R.rid++; R.ph = 'serve'; R.phAt = R.t; R.srv = srv; R.rcv = rcv;
     R.ord = R.n === 4 ? [srv, rcv, (srv + 2) % 4, (rcv + 2) % 4] : [srv, rcv];
     R.oi = 0; R.next = srv; R.hTeam = teamOf(srv); R.hitter = srv; R.hits = 0; R.bc = [0, 0]; R.serve = false; R.sb = 0; R.tried = false;
-    R.pend = null; R.pendPt = null; R.wt = -1; R.why = '';
+    R.pend = null; R.pendPt = null; R.wt = -1; R.why = ''; R.toss = null; R.clip = false; R.qtried = false;
     holdBall(R);
   }
-  function holdBall(R) {
-    const p = R.pads[R.srv], d = dirOf(teamOf(R.srv));
-    R.b = ball(clamp(p.x, -0.85, 0.85), p.y + d * 0.07, 0.2 + 0.05 * Math.sin(R.t * 5));
+  // ---- the toss: the ball rises from the open palm (more than 16 cm) and is served as it comes down ----
+  const PALM_Z = 0.12;
+  function tossUp(zHit) { return Math.sqrt(2 * C.G * Math.max(0.22, zHit - PALM_Z + 0.08)); }
+  /** Seconds from the toss until the falling ball reaches the serve's contact height zHit. */
+  function tossTime(zHit) { const v = tossUp(zHit), d = v * v - 2 * C.G * (zHit - PALM_Z); return (v + Math.sqrt(Math.max(0, d))) / C.G; }
+  function tossZ(zHit, t) { const v = tossUp(zHit); return PALM_Z + v * t - C.G * t * t / 2; }
+  /** Where the ball is while the server holds or tosses it (x, y: the palm, or the planned serve's start). */
+  function heldBall(pad, team, toss, t) {
+    const d = dirOf(team);
+    if (toss) { const b = toss.b, zh = b ? b.z : 0.25; return ball(b ? b.x : clamp(pad.x, -0.85, 0.85), b ? b.y : pad.y + d * 0.07, Math.max(PALM_Z, tossZ(zh, t))); }
+    return ball(clamp(pad.x, -0.85, 0.85), pad.y + d * 0.07, PALM_Z + 0.02 * Math.sin(t * 5));
+  }
+  function holdBall(R) { R.b = heldBall(R.pads[R.srv], teamOf(R.srv), R.toss, R.toss ? R.t - R.toss.at : R.t); }
+  /** The server tosses; ball b (planned with serveShot) is served when the toss comes down to it. */
+  function beginToss(R, b) {
+    if (R.ph !== 'serve' || (R.toss && R.toss.b)) return false;
+    R.toss = { at: R.t, b: copyBall(b) }; R.ev.push({ k: 'toss', seat: R.srv });
+    return true;
+  }
+  /** A guest's toss (its serve follows in a moment): show it on the host's table. */
+  function remoteToss(R, seat, m) {
+    if (R.ph !== 'serve' || R.srv !== seat || m.rid !== R.rid || R.toss) return false;
+    R.toss = { at: R.t, b: null }; return true;
   }
   function startServe(R, b) {
     if (R.ph !== 'serve') return false;
     R.b = copyBall(b); R.ph = 'rally'; R.phAt = R.t; R.serve = true; R.sb = 0; R.hTeam = teamOf(R.srv); R.hitter = R.srv;
     R.hits = 1; R.oi = 1; R.next = R.ord[1]; R.bc = [0, 0]; R.tried = false; R.lastHitAt = R.t; R.pend = null; R.pendPt = null;
+    R.toss = null; R.clip = false; R.qtried = false;
     R.ev.push({ k: 'hit', seat: R.srv, serve: true });
     return true;
   }
   function doHit(R, seat, b) {
     R.b = b; R.hits++; R.hTeam = teamOf(seat); R.hitter = seat; R.bc = [0, 0]; R.serve = false;
-    R.oi = (R.oi + 1) % R.ord.length; R.next = R.ord[R.oi]; R.tried = false; R.lastHitAt = R.t; R.pend = null; R.pendPt = null;
+    R.oi = (R.oi + 1) % R.ord.length; R.next = R.ord[R.oi]; R.tried = false; R.qtried = false; R.lastHitAt = R.t; R.pend = null; R.pendPt = null;
     R.ev.push({ k: 'hit', seat: seat });
   }
   /** The rally is over. A "missed" point waits while a guest's hit may still be on its way. */
@@ -3619,6 +3678,14 @@ window.HubNet = (function () {
     R.ph = 'point'; R.wt = team; R.why = why; R.phAt = R.t; R.pend = null; R.pendPt = null;
     R.ev.push({ k: 'point', team: team, why: why });
   }
+  /** A serve that touched the net and still landed right: no point, the same player serves again. */
+  function letServe(R) {
+    if (R.ph !== 'rally') return;
+    R.ph = 'point'; R.wt = -1; R.why = 'Let: the serve touched the net. Serve again'; R.phAt = R.t; R.pend = null; R.pendPt = null;
+    R.ev.push({ k: 'point', team: -1, why: R.why, let: true });
+  }
+  /** Did the ball touch this paddle's face (smaller than the reach for a shot)? */
+  function touches(b, pad) { return Math.abs(b.x - pad.x) <= 0.11 && b.z >= -0.06 && b.z <= 0.6; }
   function tryHit(R, s, io) {
     const p = R.pads[s];
     if (!canHit(R.b, p)) { R.ev.push({ k: 'miss', seat: s }); return false; }
@@ -3632,21 +3699,36 @@ window.HubNet = (function () {
     for (let i = 0; i < ev.length && R.ph === 'rally'; i++) {
       const e = ev[i], h = R.hTeam, r = 1 - h; R.ev.push(e);
       if (e.k === 'bounce') {
-        if (R.serve && R.sb === 0) { if (e.side === h) R.sb = 1; else award(R, r, 'Fault: a serve must bounce on your own side first'); }
+        if (R.serve && R.sb === 0) {
+          if (e.side !== h) award(R, r, 'Fault: a serve must bounce on your own side first');
+          else if (R.n === 4 && !inRightHalf(R.b.x, h)) award(R, r, 'Fault: in doubles the serve starts from your right half');
+          else R.sb = 1;
+        }
         else if (e.side === h) award(R, r, R.serve ? 'Fault: the serve bounced twice on the server’s side' : 'The ball bounced on the hitter’s own side');
+        else if (R.serve && R.bc[r] === 0 && R.n === 4 && !inRightHalf(R.b.x, r)) award(R, r, 'Fault: in doubles the serve must land in the receiver’s right half (diagonally)');
+        else if (R.serve && R.bc[r] === 0 && R.clip) letServe(R);
         else if (++R.bc[r] >= 2) award(R, h, 'The ball bounced twice');
+      } else if (e.k === 'clip') { if (R.serve) R.clip = true;
       } else if (e.k === 'floor') {
         if (R.bc[r] >= 1) award(R, h, 'Missed the ball', true); else award(R, r, R.serve ? 'Fault: the serve went out' : 'Out!');
       }
     }
     if (R.ph === 'rally' && (Math.abs(R.b.y) > 4.5 || Math.abs(R.b.x) > 3.5)) { const r = 1 - R.hTeam; if (R.bc[r] >= 1) award(R, R.hTeam, 'Missed the ball', true); else award(R, r, 'Out!'); }
-    if (R.ph === 'rally' && !R.tried) {
-      const s = R.next, p = R.pads[s], team = teamOf(s);
-      if (crossed(prevY, R.b, p.y, team)) {
-        R.tried = true;
-        if (R.bc[team] >= 1) { if (io.ctl(s) === 'remote') R.pend = { seat: s, at: R.t }; else tryHit(R, s, io); }
-      }
-    }
+    if (R.ph !== 'rally') return;
+    const s = R.next, p = R.pads[s], team = teamOf(s);
+    const mine = () => {
+      if (R.ph !== 'rally' || R.tried || !crossed(prevY, R.b, p.y, team)) return;
+      R.tried = true;
+      if (R.bc[team] >= 1) { if (io.ctl(s) === 'remote') R.pend = { seat: s, at: R.t }; else tryHit(R, s, io); }
+    };
+    // doubles: partners take turns, so the partner must keep out of the way. The ball meets whoever stands nearer the net first.
+    const q = R.n === 4 ? (s + 2) % 4 : -1, qp = q >= 0 ? R.pads[q] : null;
+    const partner = () => {
+      if (!qp || R.ph !== 'rally' || R.qtried || R.hTeam === team || R.pend || !crossed(prevY, R.b, qp.y, team)) return;
+      R.qtried = true;
+      if (R.bc[team] >= 1 && touches(R.b, qp)) { R.ev.push({ k: 'touch', seat: q }); award(R, 1 - team, 'Out of turn: it was the partner’s shot (partners take turns)'); }
+    };
+    if (qp && Math.abs(qp.y) < Math.abs(p.y)) { partner(); mine(); } else { mine(); partner(); }
   }
   /**
    * The host's clock tick. io = { ctl(seat) -> 'local' | 'remote' | 'bot', rnd() -> 0..1 }.
@@ -3656,9 +3738,11 @@ window.HubNet = (function () {
     R.t += dt;
     for (let s = 0; s < R.n; s++) if (io.ctl(s) === 'bot') botMove(R, s, dt, io);
     if (R.ph === 'serve') {
-      holdBall(R);
       const c = io.ctl(R.srv), wait = R.t - R.phAt;
-      if ((c === 'bot' && wait > 0.9) || (c === 'local' && wait > 9) || (c === 'remote' && wait > 12)) startServe(R, botServe(R, io));
+      if (R.toss && R.toss.b && R.t - R.toss.at >= tossTime(R.toss.b.z)) { startServe(R, R.toss.b); return; }
+      if (R.toss && !R.toss.b && R.t - R.toss.at > 2.5) R.toss = null;   // a guest's serve never came
+      if ((c === 'bot' && wait > 0.5) || (c === 'local' && wait > 9) || (c === 'remote' && wait > 12)) { if (R.toss && !R.toss.b) R.toss = null; beginToss(R, botServe(R, io)); }
+      holdBall(R);
     } else if (R.ph === 'rally') {
       stepRally(R, dt, io);
       if (R.ph === 'rally' && R.pend) {
@@ -3710,6 +3794,11 @@ window.HubNet = (function () {
       }
       tx = R.t - R.lastHitAt > bt.react && bt.pred ? bt.pred.x + bt.err : p.x;
     } else if (R.ph === 'rally' && R.n === 4 && R.next === s) tx = R.b.x * 0.6;   // my turn next: get behind the ball
+    else if (R.ph === 'rally' && R.n === 4 && R.hTeam !== team && teamOf(R.next) === team) {   // my partner's shot: step out of the ball's way
+      const key = 'q' + R.rid + ':' + R.hits;
+      if (bt.key !== key) { bt.key = key; bt.pred = predictCross(R.b, p.y, team); }
+      if (bt.pred) { const side = Math.sign(home.x - bt.pred.x) || Math.sign(home.x) || 1; tx = clamp(bt.pred.x + side * 0.5, -C.XMAX, C.XMAX); }
+    }
     const sp = L.sp, mx = clamp(tx - p.x, -sp * dt, sp * dt), my = clamp(home.y - p.y, -1.2 * dt, 1.2 * dt);
     p.x += mx; p.y += my; p.vx = mx / dt; p.vy = my / dt;
   }
@@ -3725,7 +3814,7 @@ window.HubNet = (function () {
   }
   function botServe(R, io) {
     const L = levelOf(io, R.srv);
-    return serveShot(R.pads[R.srv], teamOf(R.srv), io.rnd() * 2 - 1, io.rnd() * 0.6, (io.rnd() * 2 - 1) * L.top * 0.8, (io.rnd() * 2 - 1) * L.ss);
+    return serveShot(R.pads[R.srv], teamOf(R.srv), io.rnd() * 2 - 1, io.rnd() * 0.6, (io.rnd() * 2 - 1) * L.top * 0.8, (io.rnd() * 2 - 1) * L.ss, R.n === 4);
   }
 
   // ---------------------------------------------------------------- guests
@@ -3745,7 +3834,22 @@ window.HubNet = (function () {
    */
   function localStep(L, dt, me) {
     const out = [];
-    if (L.ph === 'serve') { const p = me && me.seat === L.srv && me.pad ? me.pad : L.pads[L.srv]; if (p) { const d = dirOf(teamOf(L.srv)); L.b = ball(clamp(p.x, -0.85, 0.85), p.y + d * 0.07, 0.2); } return out; }
+    if (L.ph === 'serve') {   // my serve: I hold and toss the ball here; someone else's: the host's updates show their toss
+      L.tt = (L.tt || 0) + dt;
+      if (!(me && me.seat === L.srv && me.pad)) return out;
+      const team = teamOf(L.srv);
+      if (L.toss) {
+        L.toss.t += dt;
+        if (L.toss.t >= tossTime(L.toss.b.z)) {
+          const b = L.toss.b; L.toss = null;
+          L.ph = 'rally'; L.b = copyBall(b); L.sv = 1; L.sb = 0; L.hm = team; L.hits = 1; L.bc = [0, 0]; L.nx = -1; L.tried = false;
+          out.push({ k: 'served', seat: me.seat, mine: true, b: ballArr(b) });
+          return out;
+        }
+        L.b = heldBall(me.pad, team, L.toss, L.toss.t);
+      } else L.b = heldBall(me.pad, team, null, L.tt);
+      return out;
+    }
     if (L.ph !== 'rally' && L.ph !== 'point') return out;
     const ev = [];
     for (let left = dt; left > 1e-9;) {
@@ -3768,10 +3872,16 @@ window.HubNet = (function () {
     }
     return out;
   }
-  /** My serve as a guest: returns the ball to send to the host (or null if it is not my serve). */
+  /** My toss as a guest: the serve (sent to the host as a 'served' event from localStep) follows when the ball comes down. */
+  function localToss(L, me, aimX, power, ts, ss) {
+    if (L.ph !== 'serve' || L.srv !== me.seat || L.toss) return false;
+    L.toss = { t: 0, b: serveShot(me.pad, teamOf(me.seat), aimX, power, ts, ss, (L.pads || []).length === 4) };
+    return true;
+  }
+  /** My serve as a guest at once (no toss): returns the ball to send to the host (or null if it is not my serve). */
   function localServe(L, me, aimX, power, ts, ss) {
     if (L.ph !== 'serve' || L.srv !== me.seat) return null;
-    const team = teamOf(me.seat), b = serveShot(me.pad, team, aimX, power, ts, ss);
+    const team = teamOf(me.seat), b = serveShot(me.pad, team, aimX, power, ts, ss, (L.pads || []).length === 4);
     L.ph = 'rally'; L.b = b; L.sv = 1; L.sb = 0; L.hm = team; L.hits = 1; L.bc = [0, 0]; L.nx = -1; L.tried = false;
     return ballArr(b);
   }
@@ -3783,12 +3893,13 @@ window.HubNet = (function () {
     if (L && L.rid === S.rid && L.ph === 'rally' && S.hits < L.hits && !L.stale) return null;
     const X = fromSnap(S);
     if (L && L.rid === S.rid && L.hits === S.hits && L.tried) X.tried = true;
+    if (L && L.rid === S.rid && L.ph === 'serve' && S.ph === 'serve') { X.toss = L.toss; X.tt = L.tt; }   // my toss goes on
     const out = localStep(X, clamp(age, 0, 0.4), me);
     return { L: X, out: out };
   }
 
   const api = { C: C, teamOf: teamOf, dirOf: dirOf, ball: ball, copyBall: copyBall, adv: adv, aimShot: aimShot, returnShot: returnShot, serveShot: serveShot,
-    shotParams: shotParams, serveFromSwipe: serveFromSwipe, shotName: shotName, onBackhand: onBackhand, gOf: gOf, ballArr: ballArr, LEVELS: LEVELS,
+    shotParams: shotParams, inRightHalf: inRightHalf, beginToss: beginToss, remoteToss: remoteToss, localToss: localToss, tossTime: tossTime, serveFromSwipe: serveFromSwipe, shotName: shotName, onBackhand: onBackhand, gOf: gOf, ballArr: ballArr, LEVELS: LEVELS,
     canHit: canHit, crossed: crossed, clampView: clampView, homePad: homePad, newRally: newRally, newPoint: newPoint, holdBall: holdBall,
     startServe: startServe, tick: tick, stepRally: stepRally, remoteHit: remoteHit, remoteServe: remoteServe, predictCross: predictCross,
     botServe: botServe, botAim: botAim, snap: snap, fromSnap: fromSnap, localStep: localStep, localServe: localServe, reconcile: reconcile };
@@ -5401,6 +5512,7 @@ window.HubNet = (function () {
         }
       } else if (m.t === 'h') { s.lastAct[seat] = ttNow(); TTPhys.remoteHit(R, seat, m, ttAge(m.ht), ttIo(s)); }
       else if (m.t === 'sv') { s.lastAct[seat] = ttNow(); TTPhys.remoteServe(R, seat, m, ttAge(m.ht), ttIo(s)); }
+      else if (m.t === 'tz') { s.lastAct[seat] = ttNow(); TTPhys.remoteToss(R, seat, m); }
       else if (m.t === 'm') { if (R.pend && R.pend.seat === seat) R.pend.at = R.t - TTC.LAT - 0.01; }
     }
     function ttHostEvents(s) {
@@ -5409,7 +5521,7 @@ window.HubNet = (function () {
         if (e.k === 'hit') { const sp = Math.hypot(R.b.vx, R.b.vy); sfx.ttHit(ttClamp((sp - 3) / 4, 0, 1)); s.flash = { seat: e.seat, t: ttNow() }; }
         else if (e.k === 'bounce') sfx.ttBounce();
         else if (e.k === 'net') sfx.ttNet();
-        else if (e.k === 'point') ttHostPoint(s, e.team, e.why);
+        else if (e.k === 'point') { if (e.team === 0 || e.team === 1) ttHostPoint(s, e.team, e.why); else ttPointBanner(s, e.team, e.why); }
       });
       // after a short pause, the next serve (the engine says who serves)
       if (R.ph === 'point' && !s.pointBusy && R.t - R.phAt > s.pointHold) {
@@ -5424,7 +5536,9 @@ window.HubNet = (function () {
         const r = await callServer('ttPoint', meKey, s.gid, team, s.game.state.seq);
         if (s.stopped) return;
         if (r && r.gameWon && !r.matchWon) s.pointHold = 2.6;
+        const before = s.game.state.score.slice();
         if (r && r.game) await applyGame(r.game);
+        if (r && r.game) ttEndsCheck(s, before, r.game.state);
       } catch (e) { setMessage(e.message); }
       finally { s.pointBusy = false; }
     }
@@ -5457,7 +5571,8 @@ window.HubNet = (function () {
       const now = ttNow(), age = ttHostNow(s) - Number(S.hc);
       s.au = S.au || []; s.srv = S.srv;
       if (S.sc && S.gm) {
-        if (s.gm && (S.gm[0] !== s.gm[0] || S.gm[1] !== s.gm[1]) && S.st === 'ACTIVE') { const w = S.gm[0] > s.gm[0] ? 0 : 1; ttBanner(s, '🏆 Game to ' + (w === s.team && s.seat !== -1 ? 'you' : ttTeamNames(s.game, w)), 'Games ' + S.gm[s.team] + ' - ' + S.gm[1 - s.team], 2.6); }
+        if (s.gm && (S.gm[0] !== s.gm[0] || S.gm[1] !== s.gm[1]) && S.st === 'ACTIVE') { const w = S.gm[0] > s.gm[0] ? 0 : 1; ttBanner(s, '🏆 Game to ' + (w === s.team && s.seat !== -1 ? 'you' : ttTeamNames(s.game, w)), 'Games ' + S.gm[s.team] + ' - ' + S.gm[1 - s.team] + ' · change ends ↔', 2.6); }
+        if (s.sc && S.gi === s.gi) ttEndsCheck(s, s.sc, { score: S.sc, gi: S.gi, bestOf: s.game.state.bestOf });
         s.sc = S.sc.slice(); s.gm = S.gm.slice(); s.gi = S.gi;
       }
       (S.p || []).forEach((q, i) => { if (!s.target) s.target = []; s.target[i] = { x: q[0], y: q[1] }; });
@@ -5477,7 +5592,11 @@ window.HubNet = (function () {
     }
     function ttGuestEvents(s, out, quiet) {
       out.forEach(e => {
-        if (e.k === 'hit' && e.mine) {
+        if (e.k === 'served' && e.mine) {   // my toss came down: the serve goes to the host
+          s.L.hitAt = ttNow(); s.flash = { seat: s.seat, t: ttNow() };
+          if (s.rt) s.rt.send({ t: 'sv', rid: s.L.rid, b: e.b, ht: ttHostNow(s) });
+          sfx.ttHit(s.servePow || 0.3);
+        } else if (e.k === 'hit' && e.mine) {
           s.L.hitAt = ttNow(); s.flash = { seat: s.seat, t: ttNow() };
           if (s.rt) s.rt.send({ t: 'h', rid: s.L.rid, hits: e.prev, b: e.b, ht: ttHostNow(s) });
           sfx.ttHit(ttClamp((Math.hypot(e.b[3], e.b[4]) - 3) / 4, 0, 1));
@@ -5489,7 +5608,14 @@ window.HubNet = (function () {
 
     // ---------- shared: banner, score, input ----------
     function ttBanner(s, text, sub, secs) { s.banner = text + (sub ? '\n' + sub : ''); s.bannerUntil = ttNow() + (secs || 1.6); }
+    /** The deciding game: when a side first reaches 5, the players change ends (and in doubles the receivers swap order). */
+    function ttEndsCheck(s, before, st) {
+      if (!st || !st.score || Number(st.gi) !== Number(st.bestOf || 1) - 1) return;
+      if (Math.max(before[0], before[1]) >= 5 || Math.max(st.score[0], st.score[1]) < 5) return;
+      setTimeout(() => { if (!s.stopped) ttBanner(s, '↔ Change ends', s.n === 4 ? 'Deciding game at 5: the receiving pair swaps its order' : 'Deciding game: a side reached 5', 2.2); }, 1500);
+    }
     function ttPointBanner(s, team, why) {
+      if (team === -1 && why) { ttBanner(s, 'Let 🔁', why, 1.6); sfx.pop(); return; }
       if (team !== 0 && team !== 1) return;
       const mine = s.seat !== -1 && team === s.team;
       ttBanner(s, mine ? 'Your point! 🎉' : 'Point to ' + ttTeamNames(s.game, team), why || '', 1.6);
@@ -5555,11 +5681,11 @@ window.HubNet = (function () {
       if (s.seat === -1) return;
       s.input.lastMove = ttNow(); ttLocalInput(s, 0);
       const sw = TTPhys.serveFromSwipe(s.pad.vx, s.pad.vy * TTPhys.dirOf(s.team)), pow = sw.pow;   // forward = topspin, back = backspin, sideways = sidespin
+      // a tap tosses the ball (more than 16 cm up from the open palm); the serve is hit as it comes down
       if (s.isHost) {
-        const R = s.R; if (R && R.ph === 'serve' && R.srv === s.seat) TTPhys.startServe(R, TTPhys.serveShot(s.pad, s.team, sw.aim, pow, sw.ts, sw.ss));
+        const R = s.R; if (R && R.ph === 'serve' && R.srv === s.seat) TTPhys.beginToss(R, TTPhys.serveShot(s.pad, s.team, sw.aim, pow, sw.ts, sw.ss, s.n === 4));
       } else if (s.L && s.L.ph === 'serve' && s.L.srv === s.seat && s.rt) {
-        const b = TTPhys.localServe(s.L, { seat: s.seat, pad: s.pad }, sw.aim, pow, sw.ts, sw.ss);
-        if (b) { s.L.hitAt = ttNow(); s.flash = { seat: s.seat, t: ttNow() }; s.rt.send({ t: 'sv', rid: s.L.rid, b: b, ht: ttHostNow(s) }); sfx.ttHit(pow); }
+        if (TTPhys.localToss(s.L, { seat: s.seat, pad: s.pad }, sw.aim, pow, sw.ts, sw.ss)) { s.servePow = pow; s.rt.send({ t: 'tz', rid: s.L.rid }); }
       }
     }
     function ttBindInput(s) {
@@ -5639,10 +5765,10 @@ window.HubNet = (function () {
       let hint = '';
       if (s.seat === -1) hint = '👀 You are watching';
       else if (s.au[s.seat] || ttAuto(s)) hint = '🤖 A robot is playing for you. Move your paddle to take over.';
-      else if (V.ph === 'serve' && V.srv === s.seat) hint = '🏓 Your serve: tap / Space (swipe forward = topspin, pull back = backspin, sideways = sidespin)';
+      else if (V.ph === 'serve' && V.srv === s.seat) hint = '🏓 Your serve: tap / Space to toss (swipe forward = topspin, pull back = backspin, sideways = sidespin)' + (s.n === 4 ? '. Doubles: it goes diagonally, your right half to theirs' : '');
       else if (V.ph === 'serve') hint = (s.game.players[V.srv] ? s.game.players[V.srv].name : '') + ' serves…';
       else if (V.ph === 'rally' && V.next === s.seat) hint = 'Your shot!';
-      else if (V.ph === 'rally' && s.n === 4 && V.next === (s.seat + 2) % 4) hint = 'Your partner’s shot';
+      else if (V.ph === 'rally' && s.n === 4 && V.next === (s.seat + 2) % 4) hint = 'Your partner’s shot: keep your paddle out of the ball’s way';
       if (hint !== s.hintShown) { s.hintShown = hint; $('ttHint').textContent = hint; }
     }
     function ttDraw(s, V, now) {

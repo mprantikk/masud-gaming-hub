@@ -362,7 +362,7 @@ function newId_() { return (CONFIG.HOST_TAG ? CONFIG.HOST_TAG + '-' : '') + 'g' 
 function gameTitle_(g) { return ({ ludo: 'Ludo', chess: 'Chess', t29: 'Twenty-Nine (29)', mono: 'Monopoly', tt: 'Table Tennis' }[g.type] || 'a game') + (g.mode === 'TEAM' ? ' (2v2 teams)' : g.mode === 'QUICK' ? ' (quick)' : ''); }
 
 /**
- * opts: { type:'ludo'|'chess'|'t29'|'mono'|'tt', mode:'CLASSIC'|'QUICK'|'TEAM', playerCount, bet, bestOf (tt: 1, 3 or 5), level (tt robots: 1 easy, 2 medium, 3 hard),
+ * opts: { type:'ludo'|'chess'|'t29'|'mono'|'tt', mode:'CLASSIC'|'QUICK'|'TEAM', playerCount, bet, bestOf (tt: 1, 3, 5 or 7), level (tt robots: 1 easy, 2 medium, 3 hard),
  *         slots:[ {email,name} | {bot:true} | {open:true} ... ] }   (slots = the seats after yours, in seat order)
  * TEAM mode seat order: you (red), opponent 1 (green), your teammate (yellow), opponent 2 (blue).
  * An invited seat waits for that player to join; an open seat is taken by whoever opens the match link first.
@@ -1067,22 +1067,32 @@ function botChoose_(state, color) {
 // Table tennis: the rally itself runs live in the host's browser (src/tt.js); the engine keeps the score.
 // Seats: team = seat % 2 (1v1: seat 0 vs seat 1; 2v2: seats 0+2 vs seats 1+3).
 // ----------------------------------------------------------------------------
-function ttBestOf_(v) { v = Number(v); return v === 3 || v === 5 ? v : 1; }
+function ttBestOf_(v) { v = Number(v); return v === 3 || v === 5 || v === 7 ? v : 1; }
 function ttLevel_(v) { v = Number(v); return v === 1 || v === 3 ? v : 2; }
 function ttInit_(n, bestOf) {
   const st = { n: n, bestOf: ttBestOf_(bestOf), target: 11, score: [0, 0], games: [0, 0], gi: 0, seq: 0, phase: 'play', winnerTeam: -1, last: null };
-  ttServe_(st);
+  ttOrder_(st); ttServe_(st);
   return st;
 }
 /**
- * Who serves: two serves each, one each from 10-10 on. The first server changes every game.
- * 2v2 uses the ITTF order: the receiver becomes the next server, and the server's partner receives
- * (seat order 0, 1, 2, 3 alternates the teams, so server k is seat k and the receiver is seat k + 1).
+ * The serving order of a game (seats; 0 and 2 are one team, 1 and 3 the other). A pair of neighbours is server -> receiver:
+ * [A, X, B, Y] means A serves to X, then X to B, B to Y, Y to A (the receiver serves next, the server's partner receives).
+ * The other team serves first in the next game, and its first server receives from the player who served to them before:
+ * in doubles A, X, B, Y becomes X, A, Y, B.
  */
-function ttServe_(st) {
-  const pts = st.score[0] + st.score[1], k = (st.gi + (pts < 20 ? Math.floor(pts / 2) : 10 + (pts - 20))) % st.n;
-  st.server = k; st.receiver = (k + 1) % st.n;
+function ttOrder_(st) {
+  const odd = st.gi % 2 === 1;
+  st.ord = st.n === 4 ? (odd ? [1, 0, 3, 2] : [0, 1, 2, 3]) : (odd ? [1, 0] : [0, 1]);
+  st.swapped = false;
 }
+/** Who serves: two serves each, one each from 10-10 on, in the game's serving order (see ttOrder_). */
+function ttServe_(st) {
+  if (!st.ord) ttOrder_(st);
+  const pts = st.score[0] + st.score[1], k = (pts < 20 ? Math.floor(pts / 2) : 10 + (pts - 20)) % st.n;
+  st.server = st.ord[k]; st.receiver = st.ord[(k + 1) % st.n];
+}
+/** The deciding game (the last one the match can have): ends change when a pair first reaches 5 points. */
+function ttDeciding_(st) { return st.gi === st.bestOf - 1; }
 /** A point for `team`: 11 points (2 clear) win a game; the first to win most of the best-of games wins the match. */
 function ttPointCore_(st, team) {
   if (st.phase !== 'play') return { gameWon: false, matchWon: false };
@@ -1093,10 +1103,19 @@ function ttPointCore_(st, team) {
   if (a >= st.target && a - b >= 2) {
     gameWon = true; st.games[team]++; st.last = { gi: st.gi, winner: team, score: st.score.slice() };
     if (st.games[team] >= Math.floor(st.bestOf / 2) + 1) { matchWon = true; st.phase = 'over'; st.winnerTeam = team; }
-    else { st.gi++; st.score = [0, 0]; }
+    else { st.gi++; st.score = [0, 0]; ttOrder_(st); }
   }
+  let ends = gameWon && !matchWon;   // ends change after every game...
   ttServe_(st);
-  return { gameWon: gameWon, matchWon: matchWon };
+  if (!gameWon && ttDeciding_(st) && !st.swapped && Math.max(st.score[0], st.score[1]) >= 5) {   // ...and at 5 in the deciding game
+    st.swapped = true; ends = true;
+    if (st.n === 4) {   // the pair due to receive next changes its order of receiving
+      const r = st.receiver, i = st.ord.indexOf(r), j = st.ord.indexOf((r + 2) % 4);
+      st.ord[i] = st.ord[j]; st.ord[j] = r;
+      ttServe_(st);
+    }
+  }
+  return { gameWon: gameWon, matchWon: matchWon, ends: ends };
 }
 function ttTeamSeats_(g, team) { return g.players.map(function (p, i) { return i; }).filter(function (i) { return i % 2 === team; }); }
 /**
@@ -1114,7 +1133,7 @@ function ttPoint(email, id, team, seq) {
       const st = g.state, wt = st.winnerTeam, w = ttTeamSeats_(g, wt), by = st.bestOf === 1 ? st.last.score : st.games;
       finish_(g, w, winLabel_(g, w) + ' ' + by[wt] + '-' + by[1 - wt]);
     } else saveGame_(g);
-    return { ok: true, game: pub_(g), gameWon: r.gameWon, matchWon: r.matchWon };
+    return { ok: true, game: pub_(g), gameWon: r.gameWon, matchWon: r.matchWon, ends: r.ends };
   });
 }
 
