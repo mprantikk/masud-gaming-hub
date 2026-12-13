@@ -1,4 +1,4 @@
-<p align="right"><a href="https://mprantikk.github.io/"><img src=".github/mp-mark.svg" alt="MP logo, Masud Parvej" height="36"></a></p>
+<p align="right"><a href="https://mprantikk.github.io/"><img src=".github/mp-signature.svg" alt="Masud Parvej signature logo" height="48"></a></p>
 
 # Masud Gaming Hub 🎲
 
