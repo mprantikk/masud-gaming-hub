@@ -103,7 +103,7 @@
   function shotParams(b, pad, team) {
     const dir = dirOf(team), off = clamp((b.x - pad.x) / C.REACH, -1.2, 1.2), bh = onBackhand(b, pad, team), fwd = pad.vy * dir;
     let p = 0, chop = 0, ts = 0.1;
-    if (fwd > 0.4) { p = clamp((fwd - 0.4) / 3.2, 0, 1); ts = 0.15 + 0.75 * p; }
+    if (fwd > 0.4) { p = clamp((fwd - 0.4) / 2.4, 0, 1); ts = 0.15 + 0.75 * p; }
     else if (fwd < -0.4) { chop = clamp((-fwd - 0.4) / 2.4, 0, 1); ts = -(0.35 + 0.65 * chop); }
     if (bh) { p *= 0.9; ts *= ts > 0 ? 0.85 : 1.15; }   // a backhand drive is a little softer, a backhand chop cuts more
     let tx = off * 0.45 + clamp(pad.vx * 0.13, -0.4, 0.4);
@@ -121,8 +121,9 @@
     const p = clamp(a.p || 0, 0, 1), chop = clamp(a.chop || 0, 0, 1);
     let ty, sp, ts = a.ts == null ? 0.15 + 0.75 * p : a.ts, sm = 0;
     if (chop > 0) { ty = 0.6 + 0.35 * chop; sp = 2.7; }
-    else { ty = 0.55 + 0.6 * p; sp = 3.1 + 3.6 * p; if (p > 0.8 && b.z > 0.25) { sp += 0.8; ts = Math.min(ts, 0.5); sm = 1; } }   // smash
-    const tin = (b.ts || 0) * (1 - comp), tx = a.tx + 0.25 * (b.ss || 0) * (1 - comp);
+    else { ty = 0.55 + 0.6 * p; sp = 3.1 + 3.6 * p; if (p > 0.75 && b.z > 0.22) { sp += 0.8; ts = Math.min(ts, 0.5); sm = 1; ty = 1.02; } }   // smash: fast and steep, aimed a little short of the end
+    const left = (1 - comp) * (sm ? 0.15 : 1);   // a smash hits down through the ball: the spin on it hardly matters
+    const tin = (b.ts || 0) * left, tx = a.tx + 0.25 * (b.ss || 0) * left;
     const out = aimShot(b, tx, dir * ty, sp, ts, a.ss);
     out.vz += 1.1 * tin; out.bh = a.bh ? 1 : 0; out.sm = sm;
     return out;
@@ -188,9 +189,14 @@
     else if (Math.abs(ss) > 0.45) n = 'Sidespin';
     return n && b.bh ? 'Backhand ' + n.toLowerCase() : n;
   }
-  function canHit(b, pad) { return Math.abs(b.x - pad.x) <= C.REACH && b.z >= -0.12 && b.z <= 0.85; }
+  function canHit(b, pad) { return Math.abs(b.x - pad.x) <= C.REACH && b.z >= -0.12 && b.z <= 1.0; }
   /** Did the ball just pass the paddle's plane on its way to `team`'s end? */
-  function crossed(prevY, b, padY, team) { const d = dirOf(team); return b.vy * d < 0 && (prevY - padY) * d > 0 && (b.y - padY) * d <= 0; }
+  // prevPadY: where the paddle was a step ago. A fast push moves the paddle several cm a frame, so the test is swept: the ball
+  // was in front of the old paddle and is now level with or behind the new one (else a hard swing jumps over the ball).
+  function crossed(prevY, b, padY, team, prevPadY) {
+    const d = dirOf(team), pp = prevPadY == null ? padY : prevPadY;
+    return b.vy * d < 0 && (prevY - pp) * d > 0 && (b.y - padY) * d <= 0;
+  }
   /** A paddle position in "my view" (my end at y < 0) kept inside the area a paddle may use. */
   function clampView(x, y) { return { x: clamp(x, -C.XMAX, C.XMAX), y: clamp(y, -C.YMAX, -C.YMIN) }; }
 
@@ -298,18 +304,19 @@
     if (R.ph !== 'rally') return;
     const s = R.next, p = R.pads[s], team = teamOf(s);
     const mine = () => {
-      if (R.ph !== 'rally' || R.tried || !crossed(prevY, R.b, p.y, team)) return;
+      if (R.ph !== 'rally' || R.tried || !crossed(prevY, R.b, p.y, team, p.ly)) return;
       R.tried = true;
       if (R.bc[team] >= 1) { if (io.ctl(s) === 'remote') R.pend = { seat: s, at: R.t }; else tryHit(R, s, io); }
     };
     // doubles: partners take turns, so the partner must keep out of the way. The ball meets whoever stands nearer the net first.
     const q = R.n === 4 ? (s + 2) % 4 : -1, qp = q >= 0 ? R.pads[q] : null;
     const partner = () => {
-      if (!qp || R.ph !== 'rally' || R.qtried || R.hTeam === team || R.pend || !crossed(prevY, R.b, qp.y, team)) return;
+      if (!qp || R.ph !== 'rally' || R.qtried || R.hTeam === team || R.pend || !crossed(prevY, R.b, qp.y, team, qp.ly)) return;
       R.qtried = true;
       if (R.bc[team] >= 1 && touches(R.b, qp)) { R.ev.push({ k: 'touch', seat: q }); award(R, 1 - team, 'Out of turn: it was the partner’s shot (partners take turns)'); }
     };
     if (qp && Math.abs(qp.y) < Math.abs(p.y)) { partner(); mine(); } else { mine(); partner(); }
+    for (let k = 0; k < R.pads.length; k++) R.pads[k].ly = R.pads[k].y;
   }
   /**
    * The host's clock tick. io = { ctl(seat) -> 'local' | 'remote' | 'bot', rnd() -> 0..1 }.
@@ -331,6 +338,7 @@
         if ((R.pendPt && late > C.LAT) || late > 3) { const pp = R.pendPt || { team: R.hTeam, why: 'Missed the ball' }; R.pend = null; R.pendPt = null; award(R, pp.team, pp.why); }
       }
     }
+    for (let k = 0; k < R.pads.length; k++) R.pads[k].ly = R.pads[k].y;
   }
   /** Runs the rally forward by `age` seconds without moving any paddle (used after a guest's late message). */
   function fastForward(R, age, io) { let left = clamp(age, 0, 0.35); while (left > 1e-6 && R.ph === 'rally') { const h = Math.min(C.STEP, left); stepRally(R, h, io); left -= h; } }
@@ -416,7 +424,7 @@
   function localStep(L, dt, me) {
     const out = [];
     if (L.ph === 'serve') {   // my serve: I hold and toss the ball here; someone else's: the host's updates show their toss
-      L.tt = (L.tt || 0) + dt;
+      L.tt = (L.tt || 0) + dt; L.ply = null;
       if (!(me && me.seat === L.srv && me.pad)) return out;
       const team = teamOf(L.srv);
       if (L.toss) {
@@ -436,13 +444,14 @@
     for (let left = dt; left > 1e-9;) {
       const h = Math.min(C.STEP, left), py = L.b.y; left -= h; ev.length = 0;
       adv(L.b, h, ev);
+      const ply = L.ply; L.ply = me && me.pad ? me.pad.y : null;
       for (let i = 0; i < ev.length; i++) {
         const e = ev[i]; out.push(e);
         if (e.k === 'bounce' && L.ph === 'rally') { if (L.sv && L.sb === 0 && e.side === L.hm) L.sb = 1; else if (e.side !== L.hm) L.bc[e.side]++; }
       }
       if (L.ph === 'rally' && me && me.active && L.nx === me.seat && !L.tried) {
         const team = teamOf(me.seat);
-        if (crossed(py, L.b, me.pad.y, team)) {
+        if (crossed(py, L.b, me.pad.y, team, ply)) {
           L.tried = true;
           if (L.bc[team] >= 1 && canHit(L.b, me.pad)) {
             L.b = returnShot(L.b, me.pad, team); L.hits++; L.hm = team; L.bc = [0, 0]; L.sv = 0; L.nx = -1; L.tried = false;

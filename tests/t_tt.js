@@ -330,4 +330,29 @@ for (const n of [2, 4]) {
   assert(guestHits >= 5, 'the guest returned balls: ' + guestHits);
   assert(accepted >= guestHits - 1, 'the host took the guest’s hits: ' + accepted + ' of ' + guestHits);
 }
+// ---------- a hard push (smash) is not a miss: the paddle may move past the ball in one frame ----------
+{
+  const io = { ctl: s => (s === 0 ? 'local' : 'bot'), rnd: () => 0.5 };
+  for (const push of [2, 3, 4, 6]) for (const z of [0.3, 0.45]) {
+    const R = T.newRally(2);
+    R.ph = 'rally'; R.serve = false; R.hTeam = 1; R.hitter = 1; R.hits = 2; R.oi = 1; R.next = 0; R.bc = [1, 0];
+    R.b = T.ball(0.1, -1.1, z, 0, -4.2, 0.6, 0.3, 0); R.pads[1] = { x: 0, y: 1.8, vx: 0, vy: 0 };
+    const p = R.pads[0]; p.x = 0.1; p.y = -2.25; R.ev = [];
+    let hit = null, landed = null;
+    for (let f = 0; f < 200 && R.ph === 'rally' && landed == null; f++) {
+      if (!hit) { p.y = Math.min(-C.YMIN, p.y + push / 60); p.vy = push; } else p.vy = 0;
+      T.tick(R, C.STEP, io); T.tick(R, C.STEP, io);
+      R.ev.forEach(e => { if (e.k === 'hit' && e.seat === 0) hit = T.copyBall(R.b); if (hit && e.k === 'bounce') landed = e.side; }); R.ev = [];
+    }
+    assert(hit, 'push ' + push + ' z ' + z + ': hit, not ' + R.why);
+    assert.strictEqual(landed, 1, 'push ' + push + ': the shot lands on the other side');
+    if (push >= 3) assert(hit.sm, 'a hard push on a high ball is a smash');
+    // a guest's own copy of the rally decides the same
+    const L = { ph: 'rally', rid: 1, hits: 2, nx: 0, srv: 1, hm: 1, bc: [1, 0], sv: 0, sb: 0, b: T.ball(0.1, -1.1, z, 0, -4.2, 0.6, 0.3, 0), tried: false, pads: [] };
+    const me = { seat: 0, active: true, pad: { x: 0.1, y: -2.25, vx: 0, vy: push } };
+    let gh = null;
+    for (let f = 0; f < 90 && !gh; f++) { me.pad.y = Math.min(-C.YMIN, me.pad.y + push / 60); T.localStep(L, 1 / 60, me).forEach(e => { if (e.k === 'hit' || e.k === 'miss') gh = e.k; }); }
+    assert.strictEqual(gh, 'hit', 'guest push ' + push);
+  }
+}
 console.log('TABLE TENNIS PASS');

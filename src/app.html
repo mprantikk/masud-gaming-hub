@@ -2756,9 +2756,14 @@
     /** Paddle speed from the last ~90 ms of movement (m/s, in my view). */
     function ttVel(s) {
       const now = ttNow(), a = s.input.samples.filter(q => now - q.t < 0.09);
-      if (a.length < 2) return { vx: 0, vy: 0 };
-      const f = a[0], l = a[a.length - 1], dt = Math.max(l.t - f.t, 0.016);
-      return { vx: ttClamp((l.x - f.x) / dt, -12, 12), vy: ttClamp((l.y - f.y) / dt, -12, 12) };
+      let v = { vx: 0, vy: 0 };
+      if (a.length >= 2) { const f = a[0], l = a[a.length - 1], dt = Math.max(l.t - f.t, 0.016); v = { vx: ttClamp((l.x - f.x) / dt, -12, 12), vy: ttClamp((l.y - f.y) / dt, -12, 12) }; }
+      // a hard push often reaches the front of the paddle's area (or the ball) just before the hit: keep its forward speed
+      // for a moment, so the shot still gets the power of the push
+      const pk = s.input.pk;
+      if (v.vy > 0.4 && (!pk || now - pk.t > 0.15 || v.vy >= pk.vy)) s.input.pk = { t: now, vx: v.vx, vy: v.vy };
+      else if (pk && now - pk.t <= 0.15 && v.vy > -0.4 && pk.vy > v.vy) return { vx: v.vx, vy: pk.vy };
+      return v;
     }
     function ttLocalInput(s, dt) {
       if (s.seat === -1) return;
