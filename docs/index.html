@@ -3431,7 +3431,7 @@ window.HubNet = (function () {
   const C = {
     HL: 1.37, HW: 0.7625, NET: 0.1525, POST: 0.15,   // half length, half width, net height, net post overhang
     G: 6.4, E: 0.86, FLOOR: -0.76,                    // gravity (a little slower than real life), table bounce, floor level
-    REACH: 0.25, PAD_Z: 0.12,                          // how far from the paddle's centre a ball can still be hit
+    REACH: 0.25, PAD_Z: 0.12, TOP: 1.25,               // how far from the paddle's centre a ball can still be hit; how high
     STEP: 1 / 120, LAT: 0.5,                           // physics step; how long the host waits for a guest's hit
     YMIN: 1.42, YMAX: 2.3, XMAX: 1.3                   // where a paddle may be (|y| between YMIN and YMAX, |x| up to XMAX)
   };
@@ -3522,10 +3522,12 @@ window.HubNet = (function () {
   function shotParams(b, pad, team) {
     const dir = dirOf(team), off = clamp((b.x - pad.x) / C.REACH, -1.2, 1.2), bh = onBackhand(b, pad, team), fwd = pad.vy * dir;
     let p = 0, chop = 0, ts = 0.1;
-    if (fwd > 0.4) { p = clamp((fwd - 0.4) / 2.4, 0, 1); ts = 0.15 + 0.75 * p; }
+    // a drive: forward, or a sweep across the body (left to right, right to left) that also goes forward
+    const side = Math.abs(pad.vx || 0), drive = fwd > 0.4 || (fwd > 0.15 && side > 1.2);
+    if (drive) { p = clamp((fwd + 0.4 * side - 0.4) / 2.4, 0, 1); ts = 0.15 + 0.75 * p; }
     else if (fwd < -0.4) { chop = clamp((-fwd - 0.4) / 2.4, 0, 1); ts = -(0.35 + 0.65 * chop); }
     if (bh) { p *= 0.9; ts *= ts > 0 ? 0.85 : 1.15; }   // a backhand drive is a little softer, a backhand chop cuts more
-    let tx = off * 0.45 + clamp(pad.vx * 0.13, -0.4, 0.4);
+    let tx = clamp(off * 0.45 + clamp(pad.vx * 0.13, -0.4, 0.4), -0.64, 0.64);   // a sideways swing aims wide, not off the table
     const edge = Math.abs(off) - 0.82; if (edge > 0) tx += Math.sign(off) * edge * 1.8;
     const comp = (b.ts || 0) < 0 ? clamp(Math.max(p * 1.6, chop * 0.85), 0, 1) : clamp(1 - p * 1.1 + chop, 0, 1);
     return { tx: tx, p: p, chop: chop, ts: clamp(ts, -1, 1), ss: clamp(pad.vx / 2.5, -1, 1) * 0.9, comp: comp, bh: bh };
@@ -3608,7 +3610,16 @@ window.HubNet = (function () {
     else if (Math.abs(ss) > 0.45) n = 'Sidespin';
     return n && b.bh ? 'Backhand ' + n.toLowerCase() : n;
   }
-  function canHit(b, pad) { return Math.abs(b.x - pad.x) <= C.REACH && b.z >= -0.12 && b.z <= 1.0; }
+  function canHit(b, pad) { return Math.abs(b.x - pad.x) <= C.REACH && b.z >= -0.12 && b.z <= C.TOP; }
+  /**
+   * The paddle as it meets ball b, or null if it does not reach it. lx: where the paddle was a step ago. A fast sideways
+   * swing moves the paddle several cm a frame, so the paddle is taken at the point of its sweep nearest the ball.
+   */
+  function contactPad(b, pad, lx) {
+    const a = lx == null ? pad.x : lx, x = clamp(b.x, Math.min(a, pad.x), Math.max(a, pad.x));
+    const q = { x: x, y: pad.y, vx: pad.vx || 0, vy: pad.vy || 0 };
+    return canHit(b, q) ? q : null;
+  }
   /** Did the ball just pass the paddle's plane on its way to `team`'s end? */
   // prevPadY: where the paddle was a step ago. A fast push moves the paddle several cm a frame, so the test is swept: the ball
   // was in front of the old paddle and is now level with or behind the new one (else a hard swing jumps over the ball).
@@ -3668,13 +3679,13 @@ window.HubNet = (function () {
     if (R.ph !== 'serve') return false;
     R.b = copyBall(b); R.ph = 'rally'; R.phAt = R.t; R.serve = true; R.sb = 0; R.hTeam = teamOf(R.srv); R.hitter = R.srv;
     R.hits = 1; R.oi = 1; R.next = R.ord[1]; R.bc = [0, 0]; R.tried = false; R.lastHitAt = R.t; R.pend = null; R.pendPt = null;
-    R.toss = null; R.clip = false; R.qtried = false;
+    R.toss = null; R.clip = false; R.qtried = false; R.whiff = false;
     R.ev.push({ k: 'hit', seat: R.srv, serve: true });
     return true;
   }
   function doHit(R, seat, b) {
     R.b = b; R.hits++; R.hTeam = teamOf(seat); R.hitter = seat; R.bc = [0, 0]; R.serve = false;
-    R.oi = (R.oi + 1) % R.ord.length; R.next = R.ord[R.oi]; R.tried = false; R.qtried = false; R.lastHitAt = R.t; R.pend = null; R.pendPt = null;
+    R.oi = (R.oi + 1) % R.ord.length; R.next = R.ord[R.oi]; R.tried = false; R.qtried = false; R.lastHitAt = R.t; R.pend = null; R.pendPt = null; R.whiff = false;
     R.ev.push({ k: 'hit', seat: seat });
   }
   /** The rally is over. A "missed" point waits while a guest's hit may still be on its way. */
@@ -3693,9 +3704,9 @@ window.HubNet = (function () {
   /** Did the ball touch this paddle's face (smaller than the reach for a shot)? */
   function touches(b, pad) { return Math.abs(b.x - pad.x) <= 0.11 && b.z >= -0.06 && b.z <= 0.6; }
   function tryHit(R, s, io) {
-    const p = R.pads[s];
-    if (!canHit(R.b, p)) { R.ev.push({ k: 'miss', seat: s }); return false; }
-    doHit(R, s, returnShot(R.b, p, teamOf(s), io.ctl(s) === 'bot' ? botAim(R, s, io) : null));
+    const p = R.pads[s], q = contactPad(R.b, p, p.lx);
+    if (!q) return false;
+    doHit(R, s, returnShot(R.b, q, teamOf(s), io.ctl(s) === 'bot' ? botAim(R, s, io) : null));
     return true;
   }
   /** One physics step of a rally with all the rules. */
@@ -3724,8 +3735,11 @@ window.HubNet = (function () {
     const s = R.next, p = R.pads[s], team = teamOf(s);
     const mine = () => {
       if (R.ph !== 'rally' || R.tried || !crossed(prevY, R.b, p.y, team, p.ly)) return;
-      R.tried = true;
-      if (R.bc[team] >= 1) { if (io.ctl(s) === 'remote') R.pend = { seat: s, at: R.t }; else tryHit(R, s, io); }
+      // a ball that goes past the paddle out of reach (too high, or wide) is not lost yet: move back behind it and hit it
+      // as it comes down. The point is lost only when it reaches the floor.
+      if (R.bc[team] < 1) { R.tried = true; return; }
+      if (io.ctl(s) === 'remote') { if (!R.pend) R.pend = { seat: s, at: R.t }; return; }
+      if (!tryHit(R, s, io) && !R.whiff) { R.whiff = true; R.ev.push({ k: 'miss', seat: s }); }
     };
     // doubles: partners take turns, so the partner must keep out of the way. The ball meets whoever stands nearer the net first.
     const q = R.n === 4 ? (s + 2) % 4 : -1, qp = q >= 0 ? R.pads[q] : null;
@@ -3735,7 +3749,7 @@ window.HubNet = (function () {
       if (R.bc[team] >= 1 && touches(R.b, qp)) { R.ev.push({ k: 'touch', seat: q }); award(R, 1 - team, 'Out of turn: it was the partner’s shot (partners take turns)'); }
     };
     if (qp && Math.abs(qp.y) < Math.abs(p.y)) { partner(); mine(); } else { mine(); partner(); }
-    for (let k = 0; k < R.pads.length; k++) R.pads[k].ly = R.pads[k].y;
+    for (let k = 0; k < R.pads.length; k++) { R.pads[k].ly = R.pads[k].y; R.pads[k].lx = R.pads[k].x; }
   }
   /**
    * The host's clock tick. io = { ctl(seat) -> 'local' | 'remote' | 'bot', rnd() -> 0..1 }.
@@ -3757,7 +3771,7 @@ window.HubNet = (function () {
         if ((R.pendPt && late > C.LAT) || late > 3) { const pp = R.pendPt || { team: R.hTeam, why: 'Missed the ball' }; R.pend = null; R.pendPt = null; award(R, pp.team, pp.why); }
       }
     }
-    for (let k = 0; k < R.pads.length; k++) R.pads[k].ly = R.pads[k].y;
+    for (let k = 0; k < R.pads.length; k++) { R.pads[k].ly = R.pads[k].y; R.pads[k].lx = R.pads[k].x; }
   }
   /** Runs the rally forward by `age` seconds without moving any paddle (used after a guest's late message). */
   function fastForward(R, age, io) { let left = clamp(age, 0, 0.35); while (left > 1e-6 && R.ph === 'rally') { const h = Math.min(C.STEP, left); stepRally(R, h, io); left -= h; } }
@@ -3843,7 +3857,7 @@ window.HubNet = (function () {
   function localStep(L, dt, me) {
     const out = [];
     if (L.ph === 'serve') {   // my serve: I hold and toss the ball here; someone else's: the host's updates show their toss
-      L.tt = (L.tt || 0) + dt; L.ply = null;
+      L.tt = (L.tt || 0) + dt; L.ply = null; L.plx = null;
       if (!(me && me.seat === L.srv && me.pad)) return out;
       const team = teamOf(L.srv);
       if (L.toss) {
@@ -3863,7 +3877,7 @@ window.HubNet = (function () {
     for (let left = dt; left > 1e-9;) {
       const h = Math.min(C.STEP, left), py = L.b.y; left -= h; ev.length = 0;
       adv(L.b, h, ev);
-      const ply = L.ply; L.ply = me && me.pad ? me.pad.y : null;
+      const ply = L.ply, plx = L.plx; L.ply = me && me.pad ? me.pad.y : null; L.plx = me && me.pad ? me.pad.x : null;
       for (let i = 0; i < ev.length; i++) {
         const e = ev[i]; out.push(e);
         if (e.k === 'bounce' && L.ph === 'rally') { if (L.sv && L.sb === 0 && e.side === L.hm) L.sb = 1; else if (e.side !== L.hm) L.bc[e.side]++; }
@@ -3871,11 +3885,12 @@ window.HubNet = (function () {
       if (L.ph === 'rally' && me && me.active && L.nx === me.seat && !L.tried) {
         const team = teamOf(me.seat);
         if (crossed(py, L.b, me.pad.y, team, ply)) {
-          L.tried = true;
-          if (L.bc[team] >= 1 && canHit(L.b, me.pad)) {
-            L.b = returnShot(L.b, me.pad, team); L.hits++; L.hm = team; L.bc = [0, 0]; L.sv = 0; L.nx = -1; L.tried = false;
+          const q = L.bc[team] >= 1 ? contactPad(L.b, me.pad, plx) : null;
+          if (q) {
+            L.b = returnShot(L.b, q, team); L.hits++; L.hm = team; L.bc = [0, 0]; L.sv = 0; L.nx = -1; L.tried = false; L.whiff = false;
             out.push({ k: 'hit', seat: me.seat, mine: true, prev: L.hits - 1, b: ballArr(L.b) });
-          } else out.push({ k: 'miss', seat: me.seat, mine: true });
+          } else if (L.bc[team] < 1) L.tried = true;
+          else if (!L.whiff) { L.whiff = true; out.push({ k: 'whiff', seat: me.seat, mine: true }); }   // not lost yet: get behind it again
         }
       }
     }
@@ -3909,7 +3924,7 @@ window.HubNet = (function () {
 
   const api = { C: C, teamOf: teamOf, dirOf: dirOf, ball: ball, copyBall: copyBall, adv: adv, aimShot: aimShot, returnShot: returnShot, serveShot: serveShot,
     shotParams: shotParams, inRightHalf: inRightHalf, beginToss: beginToss, remoteToss: remoteToss, localToss: localToss, tossTime: tossTime, serveFromSwipe: serveFromSwipe, shotName: shotName, onBackhand: onBackhand, gOf: gOf, ballArr: ballArr, LEVELS: LEVELS,
-    canHit: canHit, crossed: crossed, clampView: clampView, homePad: homePad, newRally: newRally, newPoint: newPoint, holdBall: holdBall,
+    canHit: canHit, contactPad: contactPad, crossed: crossed, clampView: clampView, homePad: homePad, newRally: newRally, newPoint: newPoint, holdBall: holdBall,
     startServe: startServe, tick: tick, stepRally: stepRally, remoteHit: remoteHit, remoteServe: remoteServe, predictCross: predictCross,
     botServe: botServe, botAim: botAim, snap: snap, fromSnap: fromSnap, localStep: localStep, localServe: localServe, reconcile: reconcile };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TTPhys = api;

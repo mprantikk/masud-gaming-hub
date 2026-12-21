@@ -351,8 +351,44 @@ for (const n of [2, 4]) {
     const L = { ph: 'rally', rid: 1, hits: 2, nx: 0, srv: 1, hm: 1, bc: [1, 0], sv: 0, sb: 0, b: T.ball(0.1, -1.1, z, 0, -4.2, 0.6, 0.3, 0), tried: false, pads: [] };
     const me = { seat: 0, active: true, pad: { x: 0.1, y: -2.25, vx: 0, vy: push } };
     let gh = null;
-    for (let f = 0; f < 90 && !gh; f++) { me.pad.y = Math.min(-C.YMIN, me.pad.y + push / 60); T.localStep(L, 1 / 60, me).forEach(e => { if (e.k === 'hit' || e.k === 'miss') gh = e.k; }); }
+    for (let f = 0; f < 90 && !gh; f++) { me.pad.y = Math.min(-C.YMIN, me.pad.y + push / 60); T.localStep(L, 1 / 60, me).forEach(e => { if (e.k === 'hit' || e.k === 'whiff') gh = e.k; }); }
     assert.strictEqual(gh, 'hit', 'guest push ' + push);
   }
+}
+// ---------- a high ball that goes over the paddle can still be hit after pulling back; sideways sweeps smash ----------
+{
+  const io = { ctl: s => (s === 0 ? 'local' : 'bot'), rnd: () => 0.5 };
+  const setup = b => { const R = T.newRally(2); R.ph = 'rally'; R.serve = false; R.hTeam = 1; R.hitter = 1; R.hits = 2; R.oi = 1; R.next = 0; R.bc = [1, 0]; R.b = b; R.pads[1] = { x: 0, y: 1.8, vx: 0, vy: 0 }; R.ev = []; return R; };
+  const play = (R, move) => {
+    const p = R.pads[0]; let hit = null, landed = null, t = 0;
+    for (let f = 0; f < 240 && R.ph === 'rally' && landed == null; f++, t += 1 / 60) {
+      if (!hit) move(p, t);
+      T.tick(R, C.STEP, io); T.tick(R, C.STEP, io);
+      R.ev.forEach(e => { if (e.k === 'hit' && e.seat === 0) hit = T.copyBall(R.b); else if (hit && e.k === 'bounce') landed = e.side; }); R.ev = [];
+    }
+    return { hit: hit, landed: landed, why: R.why };
+  };
+  let r = play(setup(T.ball(0.05, -0.6, 0.02, 0, -2.2, 3.6, 0, 0)), (p, t) => {
+    if (t === 0) { p.x = 0.05; p.y = -1.5; }
+    if (t < 0.35) { p.y = Math.max(-C.YMAX, p.y - 3 / 60); p.vy = -3; } else { p.y = Math.min(-C.YMIN, p.y + 3 / 60); p.vy = 3; }
+  });
+  assert(r.hit && r.hit.sm && r.landed === 1, 'hanging ball: pull back, then smash it: ' + r.why);
+  for (const dx of [1, -1]) for (const vx of [5, 8, 10]) {
+    r = play(setup(T.ball(0, -1.1, 0.35, 0, -4.2, 0.6, 0.3, 0)), (p, t) => {
+      if (t === 0) { p.x = -dx * vx * 0.15; p.y = -1.75; }
+      p.x = Math.max(-C.XMAX, Math.min(C.XMAX, p.x + dx * vx / 60)); p.vx = dx * vx; p.y = Math.min(-C.YMIN, p.y + 1 / 60); p.vy = 1;
+    });
+    assert(r.hit && r.hit.sm && r.landed === 1, 'sweep ' + dx + ' at ' + vx + ' m/s: a smash on the table, not ' + r.why);
+  }
+  // the guest's copy: a ball out of reach is not a miss yet
+  const L = { ph: 'rally', rid: 1, hits: 2, nx: 0, srv: 1, hm: 1, bc: [1, 0], sv: 0, sb: 0, b: T.ball(0.05, -0.6, 0.02, 0, -2.2, 3.6, 0, 0), tried: false, pads: [] };
+  const me = { seat: 0, active: true, pad: { x: 0.05, y: -1.5, vx: 0, vy: 0 } };
+  let gh = null, whiffs = 0;
+  for (let f = 0; f < 120 && !gh; f++) {
+    const t = f / 60;
+    if (t < 0.35) { me.pad.y = Math.max(-C.YMAX, me.pad.y - 3 / 60); me.pad.vy = -3; } else { me.pad.y = Math.min(-C.YMIN, me.pad.y + 3 / 60); me.pad.vy = 3; }
+    T.localStep(L, 1 / 60, me).forEach(e => { if (e.k === 'hit') gh = e; if (e.k === 'whiff') whiffs++; });
+  }
+  assert(gh && whiffs <= 1, 'guest: pulled back and hit the hanging ball');
 }
 console.log('TABLE TENNIS PASS');
