@@ -48,8 +48,10 @@
     }
     .brand-row { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
     /* The MP logo (src/brand/mp-logo.svg), used across the app */
-    .mp-logo { display: inline-block; aspect-ratio: 98 / 102; background: url("@BRAND_LOGO@") center / contain no-repeat; }
+    .mp-logo { display: inline-block; aspect-ratio: 1 / 1; background: url("@BRAND_LOGO@") center / contain no-repeat; }
     .brand-mark { flex: 0 0 auto; width: 46px; }
+    .hub-lockup { flex: 0 1 auto; width: min(330px, 68vw); aspect-ratio: 1882 / 504; background: url("@BRAND_LOCKUP@") left center / contain no-repeat; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .gate-logo { width: 86px; margin: 0 auto 6px; display: block; }
     .brand-copy { min-width: 0; flex: 1; }
     .brand-copy h1 { margin: 0; font-size: clamp(21px, 4vw, 27px); letter-spacing: -.035em; }
@@ -685,9 +687,9 @@
   <main class="app">
     <div class="shell">
       <header class="brand-row">
-        <div class="mp-logo brand-mark" role="img" aria-label="MP logo"></div>
+        <div class="hub-lockup" role="img" aria-label="Masud Parvej Gaming Hub"></div>
         <div class="brand-copy">
-          <h1>Masud Gaming Hub</h1>
+          <h1 class="sr-only">Masud Gaming Hub</h1>
           <p>Play Ludo, Chess, 29, Monopoly and Table Tennis with friends. Bet whatever you like.</p>
         </div>
         <div id="auth" class="user-pill hidden" onclick="showPortal()" title="Home"></div>
@@ -696,7 +698,7 @@
 
       <section id="gate" class="hidden">
         <div class="form-panel gate-card bounce-in">
-          <div class="mp-logo gate-logo" role="img" aria-label="MP logo"></div>
+          <div class="mp-logo gate-logo" role="img" aria-label="Masud Parvej signature logo"></div>
           <div style="font-size:30px">🎲♟️🏓</div>
           <h2>Welcome!</h2>
           <p>No account, no password. Pick a name and an avatar: friends will see them.</p>
@@ -709,7 +711,7 @@
 
       <section id="joining" class="hidden">
         <div class="form-panel gate-card bounce-in">
-          <div class="mp-logo gate-logo" role="img" aria-label="MP logo"></div>
+          <div class="mp-logo gate-logo" role="img" aria-label="Masud Parvej signature logo"></div>
           <div id="joinIcon" style="font-size:30px">🔗</div>
           <h2 id="joinTitle">Joining the match…</h2>
           <p id="joinText">Connecting to the host’s device. This can take a few seconds.</p>

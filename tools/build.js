@@ -28,7 +28,7 @@ function build() {
   if (app.indexOf('<!-- @ENGINE -->') === -1) throw new Error('src/app.html has no <!-- @ENGINE --> line');
   for (const s of [engine, rd('src/net.js'), rd('src/tt.js'), peer]) if (/<\/script/i.test(s)) throw new Error('A script contains </script>');
   const data = (f, type) => 'data:' + type + ';base64,' + fs.readFileSync(path.join(root, 'src/brand', f)).toString('base64');
-  const brand = { '@BRAND_LOGO@': data('mp-logo.svg', 'image/svg+xml') };
+  const brand = { '@BRAND_LOGO@': data('mp-logo.svg', 'image/svg+xml'), '@BRAND_LOCKUP@': data('mp-gaming-hub.svg', 'image/svg+xml') };
   return app.replace('<!-- @ENGINE -->', () => block).replace(/@BRAND_[A-Z]+@/g, k => { if (!brand[k]) throw new Error('Unknown ' + k); return brand[k]; });
 }
 
