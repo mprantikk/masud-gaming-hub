@@ -2798,6 +2798,12 @@
         if (e.pointerType !== 'mouse') ttSetView(s, toView(e));
       });
       on(cv, 'pointermove', e => { if (s.seat === -1 || (e.pointerType !== 'mouse' && !s.input.down)) return; e.preventDefault(); ttSetView(s, toView(e)); });
+      // a quick flick of the mouse (a smash) often leaves the table's picture: keep following it above and beside it
+      on(window, 'pointermove', e => {
+        if (e.pointerType !== 'mouse' || e.target === cv || s.seat === -1 || tt !== s || $('ttView').classList.contains('hidden')) return;
+        const r = cv.getBoundingClientRect();
+        if (r.width && e.clientY < r.bottom && e.clientX > r.left - 300 && e.clientX < r.right + 300) ttSetView(s, toView(e));
+      });
       on(cv, 'pointerup', e => {
         const d = s.input.down; s.input.down = null; if (!d || s.seat === -1) return;
         if (performance.now() - d.t < 600) ttServeTap(s);   // a tap or a quick swipe serves (when it is my serve)

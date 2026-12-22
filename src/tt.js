@@ -110,7 +110,7 @@
     if (bh) { p *= 0.9; ts *= ts > 0 ? 0.85 : 1.15; }   // a backhand drive is a little softer, a backhand chop cuts more
     let tx = clamp(off * 0.45 + clamp(pad.vx * 0.13, -0.4, 0.4), -0.64, 0.64);   // a sideways swing aims wide, not off the table
     const edge = Math.abs(off) - 0.82; if (edge > 0) tx += Math.sign(off) * edge * 1.8;
-    const comp = (b.ts || 0) < 0 ? clamp(Math.max(p * 1.6, chop * 0.85), 0, 1) : clamp(1 - p * 1.1 + chop, 0, 1);
+    const comp = (b.ts || 0) < 0 ? clamp(Math.max(p * 1.6, chop * 0.85), 0, 1) : clamp(1 - p * 0.45 + chop, 0, 1);
     return { tx: tx, p: p, chop: chop, ts: clamp(ts, -1, 1), ss: clamp(pad.vx / 2.5, -1, 1) * 0.9, comp: comp, bh: bh };
   }
   /**
@@ -123,7 +123,7 @@
     const p = clamp(a.p || 0, 0, 1), chop = clamp(a.chop || 0, 0, 1);
     let ty, sp, ts = a.ts == null ? 0.15 + 0.75 * p : a.ts, sm = 0;
     if (chop > 0) { ty = 0.6 + 0.35 * chop; sp = 2.7; }
-    else { ty = 0.55 + 0.6 * p; sp = 3.1 + 3.6 * p; if (p > 0.75 && b.z > 0.22) { sp += 0.8; ts = Math.min(ts, 0.5); sm = 1; ty = 1.02; } }   // smash: fast and steep, aimed a little short of the end
+    else { ty = 0.55 + 0.42 * p; sp = 3.1 + 3.6 * p; if (p > 0.75 && b.z > 0.22) { sp += 0.8; ts = Math.min(ts, 0.5); sm = 1; ty = 1.02; } }   // smash: fast and steep, aimed a little short of the end
     const left = (1 - comp) * (sm ? 0.15 : 1);   // a smash hits down through the ball: the spin on it hardly matters
     const tin = (b.ts || 0) * left, tx = a.tx + 0.25 * (b.ss || 0) * left;
     const out = aimShot(b, tx, dir * ty, sp, ts, a.ss);
