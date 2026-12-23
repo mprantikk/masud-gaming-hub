@@ -1664,15 +1664,21 @@ function rematch(email, id) {
   return lockRun_(function () {
     const old = must_(id), me = ensureUser_(email);
     if (seatOf_(old, me.email) === -1) throw new Error('Only players can ask for a rematch.');
+    // one rematch per match: if the other player already asked, join that one
+    const was = old.settings && old.settings.next ? findGame_(old.settings.next) : null;
+    if (was && was.status !== 'CANCELLED') return { ok: true, id: was.id };
+    // the same players play again at once (nobody has to accept): the match starts now
     const players = old.players.map(function (p) {
-      const isMe = !p.bot && String(p.email).toLowerCase() === me.email;
-      return { email: p.email, name: p.name, avatar: p.avatar, bot: !!p.bot, status: p.bot || isMe ? 'accepted' : 'invited' };
+      return { email: p.email, name: p.name, avatar: p.avatar, bot: !!p.bot, status: 'accepted' };
     });
-    const g = { id: newId_(), type: old.type, mode: old.mode, status: 'LOBBY', bet: old.bet, createdBy: me.email, players: players, state: {},
+    // the new match lives on the same device as the old one, so its host stays the host (it keeps the score, runs the robots
+    // and starts the match), whoever asked for the rematch
+    const g = { id: newId_(), type: old.type, mode: old.mode, status: 'LOBBY', bet: old.bet, createdBy: old.createdBy, players: players, state: {},
       settings: { playerCount: players.length, hints: !!(old && old.settings && old.settings.hints) }, chat: [], result: '', revision: 1, createdAt: nowMs_(), updatedAt: nowMs_() };
     if (old.type === 'tt') { g.settings.bestOf = ttBestOf_(old.settings && old.settings.bestOf); g.settings.level = ttLevel_(old.settings && old.settings.level); }
     saveGame_(g, false);
     maybeAutoStart_(g);
+    old.settings = old.settings || {}; old.settings.next = g.id; saveGame_(old);   // the other players' screens move on to it
     return { ok: true, id: g.id };
   });
 }
@@ -4329,7 +4335,7 @@ window.HubNet = (function () {
     let pollTimer = null, botTimer = null, profiles = {}, seenChat = -1, ludoCells = null, fxBusy = false;
     let pickedAvatar = store.get('mgh_avatar') || '😎';
     let chess = null, chessSelected = null, chessFlipped = false, lastAlert = '';
-    const shownResult = {};
+    const shownResult = {}, sawLive = {}, movedOn = {}, finishedAt = {};   // sawLive: I watched this match running here
 
     // ================= sound =================
     const sfx = (() => {
@@ -4609,7 +4615,16 @@ window.HubNet = (function () {
       else if (g.type === 'mono') { if ($('monoView').classList.contains('hidden')) show('monoView'); await renderMono(g); }
       else { if ($('chessView').classList.contains('hidden')) show('chessView'); renderChess(g); }
       handleChat(g);
-      if (g.status === 'FINISHED') { stopPolling(); showResult(g); } else if (g.type === 't29' || g.type === 'mono') scheduleExtraBot(); else if (g.type === 'chess') scheduleChessBot(); else if (g.type !== 'tt') scheduleBot();
+      if (g.status === 'ACTIVE') sawLive[g.id] = sawLive[g.id] || Date.now();
+      if (g.status === 'FINISHED') {
+        const next = g.settings && g.settings.next;
+        if (next && sawLive[g.id] && mySeat(g) !== -1 && gameId === g.id && !movedOn[g.id]) {   // a player asked for a rematch: it has started, go there
+          movedOn[g.id] = true; $('resultModal').classList.add('hidden'); setMessage('Rematch! 🔁'); setTimeout(() => { if (gameId === g.id) openRoom(next); }, 0); return;
+        }
+        showResult(g);
+        // I played this match here: keep looking for a while, in case the other player asks for a rematch
+        if (!sawLive[g.id] || mySeat(g) === -1 || Date.now() - (finishedAt[g.id] = finishedAt[g.id] || Date.now()) > 15 * 60000) stopPolling();
+      } else if (g.type === 't29' || g.type === 'mono') scheduleExtraBot(); else if (g.type === 'chess') scheduleChessBot(); else if (g.type !== 'tt') scheduleBot();
     }
 
     // ================= waiting room =================

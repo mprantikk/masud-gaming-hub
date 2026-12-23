@@ -23,7 +23,7 @@ function serve() {
     }).listen(WEB, '127.0.0.1', () => r(s));
   });
 }
-const wait = (page, expr, ms) => page.waitForFunction(expr, null, { timeout: ms || 20000 });
+const wait = (page, expr, ms, arg) => page.waitForFunction(expr, arg === undefined ? null : arg, { timeout: ms || 20000 });
 
 (async () => {
   const web = await serve();
@@ -96,6 +96,34 @@ const wait = (page, expr, ms) => page.waitForFunction(expr, null, { timeout: ms 
     console.log('score host', hs, 'friend', fs2);
     assert(hs !== '0-0', 'points were played');
     assert.strictEqual(fs2, hs, 'the friend sees the same score');
+    if (MODE === 'CLASSIC') {
+      // rematch asked by the friend: the match still runs on the host's device, and its points must count there
+      const oldId = await A.evaluate(() => game.id);
+      await B.evaluate(() => callServer('resignGame', meKey, game.id));
+      await B.waitForSelector('#resultModal:not(.hidden) >> text=Rematch', { timeout: 20000 });
+      await B.click('#resultModal >> text=Rematch');
+      await wait(B, id => game && game.id !== id, 20000, oldId);
+      const newId = await B.evaluate(() => game.id);
+      assert(newId !== oldId, 'the friend opened the rematch');
+      assert.strictEqual(await B.evaluate(() => game.status), 'ACTIVE', 'the rematch starts at once (nobody has to accept)');
+      // the host does nothing: its screen moves on to the rematch by itself
+      await wait(A, id => game && game.id === id && game.status === 'ACTIVE' && tt && tt.R && tt.gid === id, 20000, newId);
+      assert(await A.evaluate(() => document.getElementById('resultModal').classList.contains('hidden')), 'the host’s result card closed');
+      await wait(B, id => game && game.id === id && tt && tt.online && tt.L && tt.gid === id, 20000, newId);
+      let rs = '0-0';
+      const t1 = Date.now();
+      while (Date.now() - t1 < 40000 && rs === '0-0') { await A.waitForTimeout(1500); rs = await A.evaluate(() => game.state.score.join('-') + '|' + game.state.games.join('-')).then(x => (x.startsWith('0-0|0-0') ? '0-0' : x)); }
+      console.log('rematch score (host):', rs);
+      assert(rs !== '0-0', 'points count in the rematch the friend asked for');
+      // and the other way: the host asks, the friend's screen moves on by itself
+      await A.evaluate(() => callServer('resignGame', meKey, game.id).then(() => pollNow(true)));
+      await A.waitForSelector('#resultModal:not(.hidden) >> text=Rematch', { timeout: 20000 });
+      await A.click('#resultModal >> text=Rematch');
+      await wait(A, id => game && game.id !== id && game.status === 'ACTIVE', 20000, newId);
+      const third = await A.evaluate(() => game.id);
+      await wait(B, id => game && game.id === id && tt && tt.online && tt.L && tt.gid === id, 25000, third);
+      console.log('host-asked rematch: the friend moved on by itself');
+    }
     if (errors.length) throw new Error('page errors: ' + errors.join(' | '));
     console.log('TT E2E PASS (' + MODE + ')');
   } catch (e) { console.error('TT E2E FAIL:', e.message); code = 1; }

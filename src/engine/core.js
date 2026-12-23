@@ -529,15 +529,21 @@ function rematch(email, id) {
   return lockRun_(function () {
     const old = must_(id), me = ensureUser_(email);
     if (seatOf_(old, me.email) === -1) throw new Error('Only players can ask for a rematch.');
+    // one rematch per match: if the other player already asked, join that one
+    const was = old.settings && old.settings.next ? findGame_(old.settings.next) : null;
+    if (was && was.status !== 'CANCELLED') return { ok: true, id: was.id };
+    // the same players play again at once (nobody has to accept): the match starts now
     const players = old.players.map(function (p) {
-      const isMe = !p.bot && String(p.email).toLowerCase() === me.email;
-      return { email: p.email, name: p.name, avatar: p.avatar, bot: !!p.bot, status: p.bot || isMe ? 'accepted' : 'invited' };
+      return { email: p.email, name: p.name, avatar: p.avatar, bot: !!p.bot, status: 'accepted' };
     });
-    const g = { id: newId_(), type: old.type, mode: old.mode, status: 'LOBBY', bet: old.bet, createdBy: me.email, players: players, state: {},
+    // the new match lives on the same device as the old one, so its host stays the host (it keeps the score, runs the robots
+    // and starts the match), whoever asked for the rematch
+    const g = { id: newId_(), type: old.type, mode: old.mode, status: 'LOBBY', bet: old.bet, createdBy: old.createdBy, players: players, state: {},
       settings: { playerCount: players.length, hints: !!(old && old.settings && old.settings.hints) }, chat: [], result: '', revision: 1, createdAt: nowMs_(), updatedAt: nowMs_() };
     if (old.type === 'tt') { g.settings.bestOf = ttBestOf_(old.settings && old.settings.bestOf); g.settings.level = ttLevel_(old.settings && old.settings.level); }
     saveGame_(g, false);
     maybeAutoStart_(g);
+    old.settings = old.settings || {}; old.settings.next = g.id; saveGame_(old);   // the other players' screens move on to it
     return { ok: true, id: g.id };
   });
 }

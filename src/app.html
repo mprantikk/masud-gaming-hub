@@ -1399,7 +1399,7 @@
     let pollTimer = null, botTimer = null, profiles = {}, seenChat = -1, ludoCells = null, fxBusy = false;
     let pickedAvatar = store.get('mgh_avatar') || '😎';
     let chess = null, chessSelected = null, chessFlipped = false, lastAlert = '';
-    const shownResult = {};
+    const shownResult = {}, sawLive = {}, movedOn = {}, finishedAt = {};   // sawLive: I watched this match running here
 
     // ================= sound =================
     const sfx = (() => {
@@ -1679,7 +1679,16 @@
       else if (g.type === 'mono') { if ($('monoView').classList.contains('hidden')) show('monoView'); await renderMono(g); }
       else { if ($('chessView').classList.contains('hidden')) show('chessView'); renderChess(g); }
       handleChat(g);
-      if (g.status === 'FINISHED') { stopPolling(); showResult(g); } else if (g.type === 't29' || g.type === 'mono') scheduleExtraBot(); else if (g.type === 'chess') scheduleChessBot(); else if (g.type !== 'tt') scheduleBot();
+      if (g.status === 'ACTIVE') sawLive[g.id] = sawLive[g.id] || Date.now();
+      if (g.status === 'FINISHED') {
+        const next = g.settings && g.settings.next;
+        if (next && sawLive[g.id] && mySeat(g) !== -1 && gameId === g.id && !movedOn[g.id]) {   // a player asked for a rematch: it has started, go there
+          movedOn[g.id] = true; $('resultModal').classList.add('hidden'); setMessage('Rematch! 🔁'); setTimeout(() => { if (gameId === g.id) openRoom(next); }, 0); return;
+        }
+        showResult(g);
+        // I played this match here: keep looking for a while, in case the other player asks for a rematch
+        if (!sawLive[g.id] || mySeat(g) === -1 || Date.now() - (finishedAt[g.id] = finishedAt[g.id] || Date.now()) > 15 * 60000) stopPolling();
+      } else if (g.type === 't29' || g.type === 'mono') scheduleExtraBot(); else if (g.type === 'chess') scheduleChessBot(); else if (g.type !== 'tt') scheduleBot();
     }
 
     // ================= waiting room =================

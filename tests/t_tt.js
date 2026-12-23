@@ -66,6 +66,14 @@ const eq = (a, b, m) => assert.strictEqual(JSON.stringify(a), JSON.stringify(b),
   assert.strictEqual(ctx.must_(api.rematch('h@x.com', hard.id).id).settings.level, 3, 'a rematch keeps the robot level');
   const re = api.rematch('h@x.com', d.id); assert.strictEqual(ctx.must_(re.id).settings.bestOf, 3, 'a rematch keeps the match length');
   const rz = api.resignGame('h@x.com', d.id); assert.strictEqual(rz.game.status, 'FINISHED');
+  // the friend asks for a rematch: the match still lives on the host's device, so the host keeps the score there
+  const fr = api.rematch('a@x.com', room.id), fg = ctx.must_(fr.id);
+  assert.strictEqual(fg.createdBy, 'h@x.com', 'the host stays the host in a rematch the friend asked for');
+  assert.strictEqual(fg.status, 'ACTIVE', 'a rematch starts at once: nobody has to accept');
+  assert.strictEqual(ctx.must_(room.id).settings.next, fr.id, 'the old match points to it (the other screen moves on)');
+  assert.strictEqual(api.rematch('h@x.com', room.id).id, fr.id, 'both asking: one rematch, not two');
+  assert(api.ttPoint('h@x.com', fr.id, 0, 0).ok, 'the host’s points count in the rematch');
+  assert.throws(() => api.ttPoint('a@x.com', fr.id, 1, 1), /Only the host/);
   eq(rz.game.winners.length, 2);
 }
 
