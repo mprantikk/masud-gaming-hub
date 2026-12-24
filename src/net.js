@@ -10,7 +10,7 @@ window.HubNet = (function () {
   const ID_ARG = {
     getGame: 0, ludoBotTurn: 0, joinRoom: 1, declineRoom: 1, startRoom: 1, cancelRoom: 1, removeSeat: 1, rematch: 1, resignGame: 1, react: 1,
     ludoRoll: 1, ludoMove: 1, ludoPair: 1, ludoIdle: 1, chessMove: 1, chessBotMove: 1,
-    t29Bid: 1, t29Trump: 1, t29Play: 1, t29ShowTrump: 1, t29PairCall: 1, t29NextHand: 1, t29Bot: 1, monoAct: 1, monoBot: 1
+    t29Bid: 1, t29Trump: 1, t29Play: 1, t29ShowTrump: 1, t29PairCall: 1, t29NextHand: 1, t29Bot: 1, monoAct: 1, monoBot: 1, monoDeal: 1
   };
   // Which argument is the calling player. The host fills it in from the connection, so nobody can play for someone else.
   const WHO_ARG = { getGame: 3, getSummaries: 0, ludoBotTurn: -1 };

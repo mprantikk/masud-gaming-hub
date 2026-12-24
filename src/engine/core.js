@@ -398,6 +398,7 @@ function createRoom(email, opts) {
     const g = { id: newId_(), type: type, mode: mode, status: 'LOBBY', bet: clean_(opts.bet, CONFIG.MAX_BET_CHARS), createdBy: me.email, players: players, state: {},
       settings: { playerCount: count, hints: type === 'chess' && !!opts.hints }, chat: [], result: '', revision: 1, createdAt: nowMs_(), updatedAt: nowMs_() };
     if (type === 'tt') { g.settings.bestOf = ttBestOf_(opts.bestOf); g.settings.level = ttLevel_(opts.level); }
+    if (type === 'mono') g.settings.cash = monoStartCash_(opts.cash);
     saveGame_(g, false);
     maybeAutoStart_(g);
     return { ok: true, id: g.id };
@@ -499,7 +500,7 @@ function startNow_(g) {
   } else if (g.type === 't29') {
     g.state = t29Init_(); g.settings.playerCount = 4;
   } else if (g.type === 'mono') {
-    g.state = monoInit_(seats.length, g.mode); g.settings.playerCount = seats.length;
+    g.state = monoInit_(seats.length, g.mode, g.settings.cash); g.settings.playerCount = seats.length;
   } else if (g.type === 'tt') {
     g.state = ttInit_(seats.length, g.settings.bestOf); g.settings.playerCount = seats.length;
   } else {
@@ -540,6 +541,7 @@ function rematch(email, id) {
     // and starts the match), whoever asked for the rematch
     const g = { id: newId_(), type: old.type, mode: old.mode, status: 'LOBBY', bet: old.bet, createdBy: old.createdBy, players: players, state: {},
       settings: { playerCount: players.length, hints: !!(old && old.settings && old.settings.hints) }, chat: [], result: '', revision: 1, createdAt: nowMs_(), updatedAt: nowMs_() };
+    if (old.type === 'mono') g.settings.cash = monoStartCash_(old.settings && old.settings.cash);
     if (old.type === 'tt') { g.settings.bestOf = ttBestOf_(old.settings && old.settings.bestOf); g.settings.level = ttLevel_(old.settings && old.settings.level); }
     saveGame_(g, false);
     maybeAutoStart_(g);

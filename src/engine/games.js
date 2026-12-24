@@ -431,22 +431,34 @@ const MONO_BOARD = [
 ];
 
 const MONO_CARDS = [
-  { x: 'Your cousin sends you a wedding gift. Collect 100.', t: 'cash', v: 100 },
-  { x: 'You win a quiz show. Collect 150.', t: 'cash', v: 150 },
-  { x: 'Bank error in your favour. Collect 200.', t: 'cash', v: 200 },
-  { x: 'You sell old furniture. Collect 50.', t: 'cash', v: 50 },
-  { x: 'Traffic jam fine. Pay 50.', t: 'cash', v: -50 },
-  { x: 'Doctor visit. Pay 100.', t: 'cash', v: -100 },
-  { x: 'School fees. Pay 150.', t: 'cash', v: -150 },
-  { x: 'Advance to START. Collect 200.', t: 'move', to: 0 },
+  { x: 'Your cousin sends you a wedding gift. Collect ৳1 crore.', t: 'cash', v: 100 },
+  { x: 'You win a quiz show. Collect ৳1.5 crore.', t: 'cash', v: 150 },
+  { x: 'Bank error in your favour. Collect ৳2 crore.', t: 'cash', v: 200 },
+  { x: 'You sell old furniture. Collect ৳50 lakh.', t: 'cash', v: 50 },
+  { x: 'Traffic jam fine. Pay ৳50 lakh.', t: 'cash', v: -50 },
+  { x: 'Hospital bill. Pay ৳1 crore.', t: 'cash', v: -100 },
+  { x: 'School fees. Pay ৳1.5 crore.', t: 'cash', v: -150 },
+  { x: 'Advance to START. Collect ৳4 crore.', t: 'move', to: 0 },
   { x: 'Take a rickshaw to Gulshan 2.', t: 'move', to: 34 },
   { x: 'Take a bus to Kamalapur Station.', t: 'move', to: 5 },
   { x: 'Go back 3 spaces.', t: 'back', v: 3 },
   { x: 'Go directly to Jail.', t: 'jail' },
-  { x: 'It is your birthday! Every player gives you 20.', t: 'each', v: 20 },
-  { x: 'You host a dinner. Pay every player 25.', t: 'each', v: -25 }
+  { x: 'It is your birthday! Every player gives you ৳20 lakh.', t: 'each', v: 20 },
+  { x: 'You host a dinner. Pay every player ৳25 lakh.', t: 'each', v: -25 },
+  { x: 'Get out of Jail free. Keep this card until you need it.', t: 'jfree' },
+  { x: 'Your shares pay a dividend. Collect ৳1 crore.', t: 'cash', v: 100 },
+  { x: 'House repairs: pay ৳25 lakh for each house and ৳1 crore for each hotel.', t: 'repair' },
+  { x: 'Your crop sold well at the haat. Collect ৳1.2 crore.', t: 'cash', v: 120 },
+  { x: 'Bank charges on your loan: pay 10% of what you owe.', t: 'loanfee' }
 ];
+const MONO_CASH = { 1500: 1, 3000: 1, 5000: 1, 10000: 1 };   // starting money choices: ৳15, 30, 50 or 100 crore (1 = 1 lakh taka)
 
+/** Money in words: 1 unit = 1 lakh taka (100 = 1 crore). */
+function monoTk_(v) {
+  v = Math.round(Number(v) || 0); const a = Math.abs(v), sg = v < 0 ? '-' : '';
+  if (a >= 100) return sg + '৳' + String(Math.round(a) / 100).replace(/(\.\d\d)\d+$/, '$1') + ' crore';
+  return sg + '৳' + a + ' lakh';
+}
 function monoPlayers_(st) { return st.cash.length; }
 function monoOwned_(st, seat) { return Object.keys(st.owner).filter(function (k) { return st.owner[k] === seat; }).map(Number); }
 function monoGroup_(group) { const out = []; MONO_BOARD.forEach(function (s, i) { if (s.t === 'prop' && s.g === group) out.push(i); }); return out; }
@@ -455,11 +467,20 @@ function monoHasSet_(st, seat, group) { return monoGroup_(group).every(function 
 function monoEv_(st, ev) { if (!st.ev) st.ev = []; st.evSeq = (st.evSeq || 0) + 1; ev.n = st.evSeq; st.ev.push(ev); if (st.ev.length > 70) st.ev = st.ev.slice(-70); }
 function monoLog_(st, text) { st.seq++; st.log.push({ seq: st.seq, p: st.turn, text: text }); st.log = st.log.slice(-12); }
 
-function monoInit_(n, mode) {
+function monoStartCash_(v) { v = Number(v); return MONO_CASH[v] ? v : 10000; }
+function monoInit_(n, mode, cash) {
   const z = function (v) { const a = []; for (let i = 0; i < n; i++) a.push(v); return a; };
-  return { ver: 1, mode: mode, turn: 0, phase: 'roll', dice: [0, 0], rollSeq: 0, moveSeq: 0, doubles: 0, again: false, pending: null,
-    cash: z(mode === 'QUICK' ? 1000 : 1500), pos: z(0), jail: z(false), tries: z(0), bankrupt: z(false), owner: {}, houses: {}, mort: {},
-    ev: [], evSeq: 0, round: 1, maxRound: mode === 'QUICK' ? 20 : 100, winner: -1, log: [], seq: 0, lastMove: null, card: null };
+  return { ver: 2, mode: mode, turn: 0, phase: 'roll', dice: [0, 0], rollSeq: 0, moveSeq: 0, doubles: 0, again: false, pending: null,
+    cash: z(monoStartCash_(cash)), pos: z(0), jail: z(false), tries: z(0), bankrupt: z(false), owner: {}, houses: {}, mort: {},
+    ev: [], evSeq: 0, round: 1, maxRound: mode === 'QUICK' ? 20 : 100, winner: -1, log: [], seq: 0, lastMove: null, card: null,
+    loan: z(0), jfree: z(0), pot: 0, offers: [], offerSeq: 0, lease: {} };
+}
+/** Matches started before loans, trades and borga: add the new fields. */
+function monoFix_(st) {
+  const n = st.cash.length, z = function (v) { const a = []; for (let i = 0; i < n; i++) a.push(v); return a; };
+  if (!st.loan) st.loan = z(0); if (!st.jfree) st.jfree = z(0); if (!st.pot) st.pot = 0;
+  if (!st.offers) st.offers = []; if (!st.offerSeq) st.offerSeq = 0; if (!st.lease) st.lease = {};
+  return st;
 }
 
 function monoRent_(st, idx, dice) {
@@ -485,7 +506,7 @@ function monoWorth_(st, seat) {
     w += st.mort[i] ? s.p / 2 : s.p;
     if (s.t === 'prop') w += (st.houses[i] || 0) * MONO_GROUPS[s.g].cost;
   });
-  return w;
+  return w - ((st.loan && st.loan[seat]) || 0);
 }
 
 function monoAlive_(st) { return st.cash.map(function (c, i) { return i; }).filter(function (i) { return !st.bankrupt[i]; }); }
@@ -500,10 +521,12 @@ function monoPay_(st, from, to, amount, why) {
     if (built.length) { const i = built[0]; st.houses[i]--; st.cash[from] += MONO_GROUPS[MONO_BOARD[i].g].cost / 2; continue; }
     const free = owned.filter(function (i) { return !st.mort[i]; }).sort(function (a, b) { return MONO_BOARD[a].p - MONO_BOARD[b].p; });
     if (free.length) { const i = free[0]; st.mort[i] = true; st.cash[from] += MONO_BOARD[i].p / 2; continue; }
+    const room = monoLoanRoom_(st, from);   // last chance: borrow from the bank
+    if (room > 0) { const v = Math.min(room, Math.ceil((amount - st.cash[from]) / 50) * 50); st.loan[from] += v; st.cash[from] += v; monoLog_(st, 'Borrows ' + monoTk_(v) + ' from the bank to pay.'); continue; }
     break;
   }
   if (st.cash[from] >= amount) {
-    st.cash[from] -= amount; if (to >= 0) st.cash[to] += amount;
+    st.cash[from] -= amount; if (to >= 0) st.cash[to] += amount; else if (why === 'tax' || why === 'jail' || why === 'card') st.pot = (st.pot || 0) + amount;
     if (why !== 'silent') monoEv_(st, { t: 'pay', from: from, to: to, v: amount, why: why || '' });
     return false;
   }
@@ -512,11 +535,43 @@ function monoPay_(st, from, to, amount, why) {
   if (to >= 0) st.cash[to] += st.cash[from];
   st.cash[from] = 0;
   monoOwned_(st, from).forEach(function (i) {
-    st.houses[i] = 0;
+    st.houses[i] = 0; delete st.lease[i];
     if (to >= 0) st.owner[i] = to; else { delete st.owner[i]; delete st.mort[i]; }
   });
+  Object.keys(st.lease).forEach(function (k) { if (st.lease[k].to === from) delete st.lease[k]; });   // the tenant is gone: the borga ends
+  st.offers = st.offers.filter(function (o) { return o.from !== from && o.to !== from; });
+  if (st.loan) st.loan[from] = 0; if (st.jfree) st.jfree[from] = 0;
   st.bankrupt[from] = true;
   return true;
+}
+
+// ---- bank loans: borrow up to 500 plus half the price of your unmortgaged places; 10% interest each time you pass START ----
+function monoLoanLimit_(st, seat) {
+  let v = 500;
+  monoOwned_(st, seat).forEach(function (i) { if (!st.mort[i]) v += MONO_BOARD[i].p / 2; });
+  return Math.min(10000, Math.floor(v / 50) * 50);
+}
+function monoLoanRoom_(st, seat) { return st.loan ? Math.max(0, monoLoanLimit_(st, seat) - st.loan[seat]) : 0; }
+function monoLoan_(st, seat, amount) {
+  amount = Math.floor(Number(amount) / 50) * 50;
+  if (st.bankrupt[seat]) throw new Error('You are out of the game.');
+  if (!(amount > 0)) throw new Error('Choose how much to borrow.');
+  if (amount > monoLoanRoom_(st, seat)) throw new Error('The bank lends you at most ' + monoTk_(monoLoanRoom_(st, seat)) + ' more.');
+  st.loan[seat] += amount; st.cash[seat] += amount;
+  monoLog_(st, 'Takes a bank loan of ' + monoTk_(amount) + ' (owes ' + monoTk_(st.loan[seat]) + ').'); monoEv_(st, { t: 'gain', p: seat, v: amount, why: 'loan' });
+}
+function monoRepay_(st, seat, amount) {
+  amount = Math.min(Math.floor(Number(amount)), st.loan[seat]);
+  if (!(amount > 0)) throw new Error('You owe the bank nothing.');
+  if (st.cash[seat] < amount) throw new Error('You need ' + monoTk_(amount) + ' in cash to pay that back.');
+  st.cash[seat] -= amount; st.loan[seat] -= amount;
+  monoLog_(st, 'Pays back ' + monoTk_(amount) + ' to the bank' + (st.loan[seat] ? ' (still owes ' + monoTk_(st.loan[seat]) + ').' : '. Loan cleared!')); monoEv_(st, { t: 'pay', from: seat, to: -1, v: amount, why: 'loan' });
+}
+function monoInterest_(st, seat) {
+  const owe = st.loan ? st.loan[seat] : 0; if (!owe) return;
+  const v = Math.ceil(owe * 0.1 / 10) * 10;
+  monoLog_(st, 'Loan interest: pays ' + monoTk_(v) + ' to the bank.');
+  monoPay_(st, seat, -1, v, 'interest');
 }
 
 function monoCheckWinner_(st) {
@@ -533,7 +588,11 @@ function monoGoJail_(st, seat) {
 function monoMoveTo_(st, seat, to, collect, opts) {
   const from = st.pos[seat];
   monoEv_(st, { t: 'move', p: seat, from: from, to: to, jump: !!(opts && opts.jump) });
-  if (collect && to < from) { st.cash[seat] += 200; monoLog_(st, 'passed START: +200'); monoEv_(st, { t: 'go', p: seat, v: 200 }); }
+  if (collect && to < from) {
+    const v = to === 0 ? 400 : 200;   // landing right on START pays double
+    st.cash[seat] += v; monoLog_(st, (to === 0 ? 'lands on START: +' : 'passed START: +') + monoTk_(v)); monoEv_(st, { t: 'go', p: seat, v: v });
+    monoInterest_(st, seat);
+  }
   st.pos[seat] = to; st.moveSeq++;
   st.lastMove = { seq: st.moveSeq, seat: seat, from: from, to: to, dice: st.dice.slice() };
 }
@@ -544,19 +603,27 @@ function monoLand_(st, seat, viaCard) {
   if (sq.t === 'prop' || sq.t === 'rail' || sq.t === 'util') {
     const owner = st.owner[idx];
     if (owner === undefined) {
-      if (st.cash[seat] >= sq.p) { st.pending = { idx: idx, price: sq.p }; st.phase = 'buy'; return; }
-      monoLog_(st, 'Not enough cash to buy ' + sq.n + '.');
+      if (st.cash[seat] + monoLoanRoom_(st, seat) >= sq.p) { st.pending = { idx: idx, price: sq.p }; st.phase = 'buy'; return; }
+      monoLog_(st, 'Not enough money to buy ' + sq.n + '.');
     } else if (owner !== seat) {
-      const rent = monoRent_(st, idx, st.dice);
-      if (rent > 0) {
-        monoLog_(st, 'Pays ' + rent + ' rent for ' + sq.n + '.');
+      const rent = monoRent_(st, idx, st.dice), ls = st.lease && st.lease[idx];
+      if (rent > 0 && ls && ls.to !== owner) {   // on borga: half the rent to the owner, half to the tenant (the tenant only pays the owner's half)
+        const half = Math.ceil(rent / 2);
+        monoLog_(st, 'Pays ' + monoTk_(ls.to === seat ? half : rent) + ' rent for ' + sq.n + ' (on borga).');
+        st.lastPay = { from: seat, to: owner, v: half, seq: st.seq };
+        if (monoPay_(st, seat, owner, half, 'rent')) monoLog_(st, 'Bankrupt!');
+        else if (ls.to !== seat && !st.bankrupt[ls.to] && monoPay_(st, seat, ls.to, rent - half, 'rent')) monoLog_(st, 'Bankrupt!');
+      } else if (rent > 0) {
+        monoLog_(st, 'Pays ' + monoTk_(rent) + ' rent for ' + sq.n + '.');
         st.lastPay = { from: seat, to: owner, v: rent, seq: st.seq };
         if (monoPay_(st, seat, owner, rent, 'rent')) monoLog_(st, 'Bankrupt!');
       }
     }
   } else if (sq.t === 'tax') {
-    monoLog_(st, 'Pays ' + sq.v + ' ' + sq.n + '.');
+    monoLog_(st, 'Pays ' + monoTk_(sq.v) + ' ' + sq.n + '.');
     if (monoPay_(st, seat, -1, sq.v, 'tax')) monoLog_(st, 'Bankrupt!');
+  } else if (sq.t === 'free') {
+    if (st.pot > 0) { const v = st.pot; st.pot = 0; st.cash[seat] += v; monoLog_(st, 'Tea Break jackpot: collects ' + monoTk_(v) + '!'); monoEv_(st, { t: 'gain', p: seat, v: v, why: 'pot' }); }
   } else if (sq.t === 'gotojail') {
     monoLog_(st, 'Goes to Jail!'); monoGoJail_(st, seat); st.moveSeq++;
     st.lastMove = { seq: st.moveSeq, seat: seat, from: 30, to: 10, dice: st.dice.slice(), jump: true };
@@ -567,10 +634,16 @@ function monoLand_(st, seat, viaCard) {
     else if (c.t === 'each') {
       monoAlive_(st).forEach(function (o) {
         if (o === seat || st.bankrupt[seat]) return;
-        if (c.v > 0) { if (monoPay_(st, o, seat, c.v)) monoLog_(st, 'P' + (o + 1) + ' is bankrupt!'); }
+        if (c.v > 0) { if (monoPay_(st, o, seat, c.v)) monoLog_(st, pnameMono_(o) + ' is bankrupt!'); }
         else if (monoPay_(st, seat, o, -c.v)) monoLog_(st, 'Bankrupt!');
       });
     }
+    else if (c.t === 'jfree') st.jfree[seat]++;
+    else if (c.t === 'repair') {
+      let v = 0; monoOwned_(st, seat).forEach(function (i) { const h = st.houses[i] || 0; v += h === 5 ? 100 : h * 25; });
+      if (v > 0 && monoPay_(st, seat, -1, v, 'card')) monoLog_(st, 'Bankrupt!');
+    }
+    else if (c.t === 'loanfee') { const v = Math.ceil((st.loan[seat] || 0) * 0.1 / 10) * 10; if (v > 0 && monoPay_(st, seat, -1, v, 'card')) monoLog_(st, 'Bankrupt!'); }
     else if (c.t === 'jail') { monoGoJail_(st, seat); st.moveSeq++; st.lastMove = { seq: st.moveSeq, seat: seat, from: idx, to: 10, dice: st.dice.slice(), jump: true }; }
     else if (c.t === 'move') { monoMoveTo_(st, seat, c.to, true, { jump: true }); monoLand_(st, seat, true); return; }
     else if (c.t === 'back') { monoMoveTo_(st, seat, (idx + 40 - c.v) % 40, false, { jump: true }); monoLand_(st, seat, true); return; }
@@ -583,6 +656,9 @@ function monoNextTurn_(st) {
   let s = st.turn;
   do { s = (s + 1) % n; if (s <= st.turn) st.round++; } while (st.bankrupt[s]);
   st.turn = s; st.phase = 'roll'; st.doubles = 0; st.again = false; st.pending = null; monoEv_(st, { t: 'turn', p: s });
+  Object.keys(st.lease || {}).forEach(function (k) {
+    if (st.lease[k].until < st.round) { monoLog_(st, 'The borga on ' + MONO_BOARD[k].n + ' is over: it goes back to its owner.'); delete st.lease[k]; }
+  });
   if (st.maxRound && st.round > st.maxRound) {
     let best = -1, bw = -1;
     monoAlive_(st).forEach(function (i) { const w = monoWorth_(st, i); if (w > bw) { bw = w; best = i; } });
@@ -599,7 +675,7 @@ function monoRoll_(st, seat) {
     else {
       st.tries[seat]++;
       if (st.tries[seat] >= 3) {
-        monoLog_(st, 'Third failed try: pays 50 and leaves Jail.');
+        monoLog_(st, 'Third failed try: pays ৳50 lakh and leaves Jail.');
         if (monoPay_(st, seat, -1, 50, 'jail')) { monoLog_(st, 'Bankrupt!'); monoNextTurn_(st); return; }
         st.jail[seat] = false;
       } else { monoLog_(st, 'Rolled ' + d1 + '+' + d2 + ': still in Jail.'); st.phase = 'end'; st.again = false; return; }
@@ -620,16 +696,26 @@ function monoRoll_(st, seat) {
 
 function monoJailPay_(st, seat) {
   if (st.turn !== seat || st.phase !== 'roll' || !st.jail[seat]) throw new Error('You are not in Jail.');
-  if (st.cash[seat] < 50) throw new Error('You need 50 to pay the fine.');
-  st.cash[seat] -= 50; st.jail[seat] = false; st.tries[seat] = 0; monoLog_(st, 'Pays 50 and leaves Jail.'); monoEv_(st, { t: 'pay', from: seat, to: -1, v: 50, why: 'jail' });
+  if (st.cash[seat] < 50) throw new Error('You need ৳50 lakh to pay the fine.');
+  st.cash[seat] -= 50; st.pot = (st.pot || 0) + 50; st.jail[seat] = false; st.tries[seat] = 0; monoLog_(st, 'Pays ৳50 lakh and leaves Jail.'); monoEv_(st, { t: 'pay', from: seat, to: -1, v: 50, why: 'jail' });
+}
+
+function monoJailCard_(st, seat) {
+  if (st.turn !== seat || st.phase !== 'roll' || !st.jail[seat]) throw new Error('You are not in Jail.');
+  if (!st.jfree[seat]) throw new Error('You have no Get out of Jail card.');
+  st.jfree[seat]--; st.jail[seat] = false; st.tries[seat] = 0; monoLog_(st, 'Uses a Get out of Jail card.');
 }
 
 function monoBuy_(st, seat) {
   if (st.turn !== seat || st.phase !== 'buy' || !st.pending) throw new Error('There is nothing to buy.');
   const p = st.pending;
-  if (st.cash[seat] < p.price) throw new Error('Not enough cash.');
+  if (st.cash[seat] < p.price) {   // short: borrow the rest from the bank
+    const need = Math.ceil((p.price - st.cash[seat]) / 50) * 50;
+    if (need > monoLoanRoom_(st, seat)) throw new Error('Not enough money, even with a bank loan.');
+    monoLoan_(st, seat, need);
+  }
   st.cash[seat] -= p.price; st.owner[p.idx] = seat; st.pending = null; st.phase = 'end';
-  monoLog_(st, 'Buys ' + MONO_BOARD[p.idx].n + ' for ' + p.price + '.'); monoEv_(st, { t: 'buy', p: seat, idx: p.idx, v: p.price });
+  monoLog_(st, 'Buys ' + MONO_BOARD[p.idx].n + ' for ' + monoTk_(p.price) + '.'); monoEv_(st, { t: 'buy', p: seat, idx: p.idx, v: p.price });
 }
 
 function monoSkip_(st, seat) {
@@ -679,18 +765,136 @@ function monoMortgage_(st, seat, idx, undo) {
   if (!s || st.owner[idx] !== seat || st.turn !== seat) throw new Error('You cannot do that.');
   if (!undo) {
     if (st.mort[idx]) throw new Error('Already mortgaged.');
+    if (st.lease && st.lease[idx]) throw new Error('This place is on borga: it cannot be mortgaged until the borga ends.');
     if (s.t === 'prop' && monoGroup_(s.g).some(function (i) { return (st.houses[i] || 0) > 0; })) throw new Error('Sell the buildings of this colour first.');
     st.mort[idx] = true; st.cash[seat] += s.p / 2; monoLog_(st, 'Mortgages ' + s.n + '.');
   } else {
     const cost = Math.ceil(s.p / 2 * 1.1);
     if (!st.mort[idx]) throw new Error('This property is not mortgaged.');
-    if (st.cash[seat] < cost) throw new Error('You need ' + cost + ' to take the mortgage back.');
+    if (st.cash[seat] < cost) throw new Error('You need ' + monoTk_(cost) + ' to take the mortgage back.');
     st.cash[seat] -= cost; delete st.mort[idx]; monoLog_(st, 'Takes the mortgage back on ' + s.n + '.');
   }
 }
 
+// ---- deals between players: trades (places and cash both ways) and borga (lease a place for a share of its rent) ----
+/** A place that can change hands: no buildings on its colour and not on borga. */
+function monoTradable_(st, seat, i) {
+  const s = MONO_BOARD[i];
+  if (!s || st.owner[i] !== seat) return false;
+  if (st.lease[i]) return false;
+  if (s.t === 'prop' && monoGroup_(s.g).some(function (k) { return (st.houses[k] || 0) > 0; })) return false;
+  return true;
+}
+function monoIdxList_(a) {
+  const out = []; (Array.isArray(a) ? a : []).forEach(function (v) { v = Number(v); if (v >= 0 && v < 40 && out.indexOf(v) === -1) out.push(v); });
+  return out.slice(0, 12);
+}
+/** Is this offer still possible as the board stands now? Returns the reason it is not, or ''. */
+function monoOfferProblem_(st, o) {
+  if (st.bankrupt[o.from] || st.bankrupt[o.to]) return 'A player in this deal is out of the game.';
+  if (o.kind === 'trade') {
+    for (let k = 0; k < o.give.length; k++) if (!monoTradable_(st, o.from, o.give[k])) return MONO_BOARD[o.give[k]].n + ' cannot change hands now (sell its colour’s buildings first, and it must not be on borga).';
+    for (let k = 0; k < o.get.length; k++) if (!monoTradable_(st, o.to, o.get[k])) return MONO_BOARD[o.get[k]].n + ' cannot change hands now (sell its colour’s buildings first, and it must not be on borga).';
+    if (o.cash > 0 && st.cash[o.from] < o.cash) return pnameMono_(o.from) + ' no longer has ' + monoTk_(o.cash) + ' in cash.';
+    if (o.cash < 0 && st.cash[o.to] < -o.cash) return pnameMono_(o.to) + ' does not have ' + monoTk_(-o.cash) + ' in cash.';
+  } else {
+    if (st.owner[o.idx] !== o.from) return 'That place changed hands.';
+    if (st.mort[o.idx]) return 'That place is mortgaged.';
+    if (st.lease[o.idx]) return 'That place is already on borga.';
+    if (st.cash[o.to] < o.adv) return 'The tenant does not have ' + monoTk_(o.adv) + ' for the advance.';
+  }
+  return '';
+}
+function pnameMono_(seat) { return '{P' + (seat + 1) + '}'; }   // the screen shows the player's name here
+function monoOffer_(st, seat, a) {
+  a = a || {};
+  if (st.phase === 'over') throw new Error('The game is over.');
+  if (st.bankrupt[seat]) throw new Error('You are out of the game.');
+  const to = Number(a.to), kind = a.kind === 'borga' ? 'borga' : 'trade';
+  if (!(to >= 0 && to < st.cash.length) || to === seat || st.bankrupt[to]) throw new Error('Choose another player who is still playing.');
+  if (st.offers.filter(function (o) { return o.from === seat; }).length >= 3) throw new Error('You already have 3 open offers. Cancel one first.');
+  st.offers = st.offers.filter(function (o) { return !(o.from === seat && o.to === to && o.kind === kind); });   // a new offer replaces my old one to them
+  const o = { id: ++st.offerSeq, kind: kind, from: seat, to: to, round: st.round };
+  if (kind === 'trade') {
+    o.give = monoIdxList_(a.give); o.get = monoIdxList_(a.get); o.cash = Math.round(Number(a.cash) || 0);
+    if (!o.give.length && !o.get.length) throw new Error('A trade needs at least one place.');
+    if (Math.abs(o.cash) > 100000) throw new Error('That is too much cash.');
+  } else {
+    o.idx = Number(a.idx); o.adv = Math.max(0, Math.round(Number(a.adv) || 0)); o.rounds = [3, 5, 10].indexOf(Number(a.rounds)) !== -1 ? Number(a.rounds) : 5;
+    const s = MONO_BOARD[o.idx];
+    if (!s || (s.t !== 'prop' && s.t !== 'rail' && s.t !== 'util')) throw new Error('Choose one of your places.');
+  }
+  const bad = monoOfferProblem_(st, o); if (bad) throw new Error(bad);
+  st.offers.push(o);
+  monoLog_(st, kind === 'trade' ? 'Offers a trade to ' + pnameMono_(to) + '.' : 'Offers ' + MONO_BOARD[o.idx].n + ' on borga to ' + pnameMono_(to) + '.');
+  return o;
+}
+function monoDoDeal_(st, o) {
+  if (o.kind === 'trade') {
+    o.give.forEach(function (i) { st.owner[i] = o.to; });
+    o.get.forEach(function (i) { st.owner[i] = o.from; });
+    if (o.cash > 0) { st.cash[o.from] -= o.cash; st.cash[o.to] += o.cash; }
+    else if (o.cash < 0) { st.cash[o.to] += o.cash; st.cash[o.from] -= o.cash; }
+    const names = function (l) { return l.map(function (i) { return MONO_BOARD[i].n; }).join(', '); };
+    monoLog_(st, 'Trade done: ' + pnameMono_(o.from) + ' gives ' + (names(o.give) || 'no place') + (o.cash > 0 ? ' + ' + monoTk_(o.cash) : '') + ', gets ' + (names(o.get) || 'no place') + (o.cash < 0 ? ' + ' + monoTk_(-o.cash) : '') + '.');
+    monoEv_(st, { t: 'deal', kind: 'trade', from: o.from, to: o.to, give: o.give, get: o.get, cash: o.cash });
+  } else {
+    st.cash[o.to] -= o.adv; st.cash[o.from] += o.adv;
+    st.lease[o.idx] = { to: o.to, from: o.from, until: st.round + o.rounds - 1, adv: o.adv };
+    monoLog_(st, MONO_BOARD[o.idx].n + ' goes on borga to ' + pnameMono_(o.to) + ' for ' + o.rounds + ' rounds (advance ' + monoTk_(o.adv) + '): rent is shared half and half.');
+    monoEv_(st, { t: 'deal', kind: 'borga', from: o.from, to: o.to, idx: o.idx, adv: o.adv, rounds: o.rounds });
+  }
+  // offers that are no longer possible go away
+  st.offers = st.offers.filter(function (x) { return !monoOfferProblem_(st, x); });
+}
+function monoAnswer_(st, seat, id, yes) {
+  const o = st.offers.filter(function (x) { return x.id === Number(id); })[0];
+  if (!o) throw new Error('That offer is no longer open.');
+  if (yes === 'cancel') { if (o.from !== seat) throw new Error('Only the player who made the offer can cancel it.'); }
+  else if (o.to !== seat) throw new Error('This offer is not for you.');
+  st.offers = st.offers.filter(function (x) { return x !== o; });
+  if (yes === true) {
+    const bad = monoOfferProblem_(st, o); if (bad) throw new Error(bad);
+    monoDoDeal_(st, o);
+  } else monoLog_(st, yes === 'cancel' ? 'Cancels an offer to ' + pnameMono_(o.to) + '.' : 'Says no to ' + pnameMono_(o.from) + '’s offer.');
+}
+/** What a place is worth to `seat` (a robot's view): more if it completes a colour, less if it breaks one. */
+function monoValue_(st, seat, i, gain) {
+  const s = MONO_BOARD[i]; let v = st.mort[i] ? s.p * 0.55 : s.p;
+  if (s.t === 'prop') {
+    const grp = monoGroup_(s.g), mine = grp.filter(function (k) { return st.owner[k] === seat && k !== i; }).length;
+    if (gain && mine === grp.length - 1) v *= 2.2;        // completes my colour
+    else if (!gain && mine === grp.length - 1) v *= 2.2;  // breaks my colour
+    else if (mine > 0) v *= 1.25;
+    // giving an opponent the last place of a colour is dangerous
+  } else if (s.t === 'rail') v *= 1 + 0.25 * monoOwned_(st, seat).filter(function (k) { return MONO_BOARD[k].t === 'rail'; }).length;
+  return v;
+}
+function monoBotAnswer_(st, o) {
+  const bot = o.to, me = o.from;
+  let yes = false;
+  if (o.kind === 'trade') {
+    let gain = 0, loss = 0;
+    o.give.forEach(function (i) { gain += monoValue_(st, bot, i, true); });
+    o.get.forEach(function (i) {
+      loss += monoValue_(st, bot, i, false);
+      const s = MONO_BOARD[i];   // would it complete a colour for the other player?
+      if (s.t === 'prop' && monoGroup_(s.g).every(function (k) { return k === i || st.owner[k] === me; })) loss += s.p * 1.5;
+    });
+    if (o.cash > 0) gain += o.cash; else loss += -o.cash;
+    yes = gain >= loss * 1.15 && st.cash[bot] - Math.max(0, -o.cash) >= 50;
+  } else {
+    const n = monoAlive_(st).length - 1, base = Math.max(monoRent_(st, o.idx, [3, 4]), MONO_BOARD[o.idx].t === 'util' ? 28 : 0);
+    const expect = base / 2 * o.rounds * n * 0.17;
+    yes = o.adv <= expect * 0.9 && st.cash[bot] - o.adv >= 150;
+  }
+  monoAnswer_(st, bot, o.id, yes);
+  return yes;
+}
+
 function monoBotAct_(st, seat) {
   if (st.phase === 'roll') {
+    if (st.jail[seat] && st.jfree && st.jfree[seat]) { monoJailCard_(st, seat); return; }
     if (st.jail[seat] && st.cash[seat] >= 500) { monoJailPay_(st, seat); return; }
     monoRoll_(st, seat); return;
   }
@@ -698,7 +902,7 @@ function monoBotAct_(st, seat) {
     const p = st.pending, s = MONO_BOARD[p.idx];
     let completes = false;
     if (s.t === 'prop') completes = monoGroup_(s.g).filter(function (i) { return st.owner[i] !== seat; }).length === 1;
-    if (st.cash[seat] - p.price >= 50 || (completes && st.cash[seat] - p.price >= 0)) monoBuy_(st, seat); else monoSkip_(st, seat);
+    if (st.cash[seat] - p.price >= 50 || (completes && st.cash[seat] + monoLoanRoom_(st, seat) - p.price >= 0)) monoBuy_(st, seat); else monoSkip_(st, seat);
     return;
   }
   if (st.phase === 'end') {
@@ -706,6 +910,7 @@ function monoBotAct_(st, seat) {
     if (options.length) { options.sort(function (a, b) { return MONO_GROUPS[MONO_BOARD[a].g].cost - MONO_GROUPS[MONO_BOARD[b].g].cost; }); monoBuild_(st, seat, options[0]); return; }
     const back = monoOwned_(st, seat).filter(function (i) { return st.mort[i] && st.cash[seat] > 700; });
     if (back.length) { monoMortgage_(st, seat, back[0], true); return; }
+    if (st.loan && st.loan[seat] > 0 && st.cash[seat] > 600) { monoRepay_(st, seat, Math.min(st.loan[seat], st.cash[seat] - 500)); return; }
     monoEnd_(st, seat);
   }
 }
@@ -727,10 +932,11 @@ function monoSeat_(g, email) {
 function monoAct(email, id, action, arg, rev) {
   return lockRun_(function () {
     const g = must_(id), bad = seatGuard_(g, 'mono', rev); if (bad) return bad;
-    const st = g.state, seat = monoSeat_(g, email);
+    const st = monoFix_(g.state), seat = monoSeat_(g, email);
     action = String(action);
     if (action === 'roll') monoRoll_(st, seat);
     else if (action === 'jailpay') monoJailPay_(st, seat);
+    else if (action === 'jailcard') monoJailCard_(st, seat);
     else if (action === 'buy') monoBuy_(st, seat);
     else if (action === 'skip') monoSkip_(st, seat);
     else if (action === 'end') monoEnd_(st, seat);
@@ -747,13 +953,42 @@ function monoAct(email, id, action, arg, rev) {
 function monoBot(email, id, rev) {
   return lockRun_(function () {
     const g = must_(id), bad = seatGuard_(g, 'mono', rev); if (bad) return bad;
-    const st = g.state;
+    const st = monoFix_(g.state);
     if (!g.players[st.turn] || !g.players[st.turn].bot) return { ok: false, notBot: true, game: pub_(g), mine: null };
     // play a whole robot turn (and any robot turns after it) in ONE call, so the screen gets a full replay instead of one tiny step
     let n = 0;
     while (n++ < 30 && st.phase !== 'over' && g.players[st.turn] && g.players[st.turn].bot) monoBotAct_(st, st.turn);
     afterMono_(g);
     return reply_(g, email);
+  });
+}
+
+/**
+ * Deals and the bank, at any time (not only on your own turn), so they do not need the latest revision:
+ * loan / repay (arg = amount), offer (arg = { kind: 'trade', to, give: [places], get: [places], cash } or
+ * { kind: 'borga', to, idx, adv, rounds }), accept / decline (arg = offer id), cancel (arg = offer id).
+ * A robot answers an offer at once.
+ */
+function monoDeal(email, id, action, arg) {
+  return lockRun_(function () {
+    const g = must_(id);
+    if (g.type !== 'mono') throw new Error('This is a different kind of match.');
+    if (g.status !== 'ACTIVE') throw new Error('This match is not running.');
+    const st = monoFix_(g.state), seat = monoSeat_(g, email);
+    action = String(action);
+    let note = '';
+    if (action === 'loan') monoLoan_(st, seat, arg);
+    else if (action === 'repay') monoRepay_(st, seat, arg);
+    else if (action === 'offer') {
+      const o = monoOffer_(st, seat, typeof arg === 'string' ? JSON.parse(arg) : arg);
+      if (g.players[o.to] && g.players[o.to].bot) note = monoBotAnswer_(st, o) ? 'accepted' : 'declined';
+    }
+    else if (action === 'accept') monoAnswer_(st, seat, arg, true);
+    else if (action === 'decline') monoAnswer_(st, seat, arg, false);
+    else if (action === 'cancel') monoAnswer_(st, seat, arg, 'cancel');
+    else throw new Error('Unknown action.');
+    afterMono_(g);
+    const r = reply_(g, email); r.note = note; return r;
   });
 }
 
