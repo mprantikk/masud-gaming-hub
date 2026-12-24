@@ -641,9 +641,9 @@
     .mono-deals .form .sw { width: 10px; height: 10px; display: inline-block; border-radius: 3px; flex: 0 0 auto; }
     .msq .lease { position: absolute; top: 1px; left: 2px; font-size: 1.7cqw; line-height: 1; }
     @media (min-width: 880px) and (min-aspect-ratio: 11/10) {
-      .mono-layout { width: min(100%, 1240px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); column-gap: 18px; align-items: start; padding-bottom: 0; }
+      .mono-layout { width: min(100%, 1480px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); column-gap: 18px; align-items: start; padding-bottom: 0; }
       .mono-layout > .topbar, .mono-layout > .meta-row { grid-column: 1 / -1; }
-      .mono-layout > .mono-stage { grid-column: 1; grid-row: 3 / span 9; max-width: calc(100vh - 135px); justify-self: center; }
+      .mono-layout > .mono-stage { grid-column: 1; grid-row: 3 / span 9; max-width: calc(100vh - 92px); justify-self: center; }
       .mono-layout > .how-card, .mono-layout > .mono-dock, .mono-layout > .mono-sq, .mono-layout > .mono-players, .mono-layout > .mono-mine, .mono-layout > .mono-deals, .mono-layout > .mono-log, .mono-layout > .react-bar, .mono-layout > .game-controls { grid-column: 2; }
       .mono-dock { position: static; transform: none; width: auto; margin: 0 0 4px; }
       .mono-layout .mono-players { grid-template-columns: 1fr 1fr; margin-top: 4px; }
@@ -760,6 +760,46 @@
     .mono-layout .mono-mine { padding: 4px 14px 10px; }
     .mono-deals .bank { background: linear-gradient(135deg, #eef3ff, #f6efff); border-color: #d9e0ff; }
     .mono-deals .offer.inc { background: linear-gradient(135deg, #fff8e6, #fff2f6); }
+    /* ===== Monopoly: a bigger board ===== */
+    body.mono-active { padding: 8px 6px; }
+    body.mono-active .app { width: min(100%, 1500px); }
+    body.mono-active .shell { padding: clamp(6px, 1.4vw, 18px); border-radius: 20px; }
+    body.mono-active .mono-layout > .topbar { margin-bottom: 6px; }
+    body.mono-active .mono-layout > .meta-row { margin-bottom: 6px; }
+    @media (max-width: 879px) { body.mono-active .shell { padding: 6px; } body.mono-active .mono-layout > .topbar .btn { min-height: 36px; padding: 6px 12px; } }
+    /* ===== places: a wash of their colour and a landmark behind the name ===== */
+    #monoStage .msq.prop { background: linear-gradient(180deg, color-mix(in srgb, var(--g) 22%, #fff) 0%, #fff 72%); }
+    #monoStage .msq .ic { position: absolute; left: 50%; bottom: 4%; transform: translateX(-50%); font-size: 4.6cqw; line-height: 1; opacity: .2; pointer-events: none; filter: saturate(1.3); transition: opacity .3s, transform .3s; }
+    #monoStage .msq:hover .ic { opacity: .45; transform: translateX(-50%) scale(1.15) rotate(-6deg); }
+    #monoStage .msq .band { background-image: linear-gradient(180deg, #ffffff55, transparent 60%); }
+    #monoStage .msq.rail { background: linear-gradient(180deg, #eef1f8, #fff 70%); } #monoStage .msq.util { background: linear-gradient(180deg, #eaf7ff, #fff 70%); }
+    #monoStage .msq.tax { background: linear-gradient(180deg, #ffeef0, #fff 70%); } #monoStage .msq.card { background: linear-gradient(180deg, #f3edff, #fff 70%); }
+    #monoStage .msq.corner { background: radial-gradient(circle at 50% 35%, #ffffff, #eef0ff); }
+    #monoStage .msq.corner.go { background: radial-gradient(circle at 50% 35%, #fffbe6, #d9f7e6); } #monoStage .msq.corner.free { background: radial-gradient(circle at 50% 35%, #fff8ec, #ffe6c7); }
+    #monoStage .msq.corner.jailsq { background: radial-gradient(circle at 50% 35%, #fff, #e4e8f0); } #monoStage .msq.corner.cop { background: radial-gradient(circle at 50% 35%, #fff, #dfe9ff); }
+    #monoStage .mdeed .dh { position: relative; display: flex; align-items: center; gap: 1.2cqw; background-image: linear-gradient(135deg, #ffffff40, transparent 60%) !important; }
+    #monoStage .mdeed .dh .di { font-size: 4cqw; filter: drop-shadow(0 .3cqw .4cqw #0003); }
+    /* ===== the bank and the jackpot jar in the middle of the board ===== */
+    #monoCenter > .mbank, #monoCenter > .mjar { position: absolute; bottom: 3.2%; display: flex; flex-direction: column; align-items: center; gap: .3cqw; padding: 1cqw 1.6cqw .9cqw; border-radius: 2.4cqw;
+      background: #ffffffd9; border: 1px solid #fff; box-shadow: 0 .8cqw 2cqw #3b2f9a33; color: #3b2f9a; font-weight: 900; letter-spacing: .06em; font-size: 1.8cqw; line-height: 1.1; z-index: 1; }
+    #monoCenter > .mbank { left: 3.2%; } #monoCenter > .mjar { right: 3.2%; }
+    .mbank .bi, .mjar .bi { position: relative; font-size: 5.4cqw; line-height: 1; filter: drop-shadow(0 .5cqw .6cqw #3b2f9a55); }
+    .mbank .stack { position: absolute; left: 62%; bottom: -8%; display: flex; flex-direction: column-reverse; }
+    .mbank .stack i { display: block; width: 3.4cqw; height: .9cqw; margin-top: -.35cqw; border-radius: .25cqw; background: linear-gradient(90deg, #5fd08f, #2f9e63); border: 1px solid #ffffffaa; box-shadow: 0 .15cqw .3cqw #0003; }
+    .mbank .stack i:nth-child(2) { transform: translateX(-.4cqw) rotate(-4deg); } .mbank .stack i:nth-child(3) { transform: translateX(.3cqw) rotate(3deg); }
+    .mjar .amt { font-size: 1.7cqw; opacity: .95; } .mbank .amt { font-size: 1.5cqw; opacity: .9; font-weight: 700; }
+    .mbank.bump, .mjar.bump { animation: mbump .45s cubic-bezier(.2, 1.8, .4, 1); }
+    @keyframes mbump { 40% { transform: scale(1.16, .9); } 70% { transform: scale(.96, 1.06); } }
+    .mbank:not(.idle) .bi { animation: mbankfloat 4s ease-in-out infinite; }
+    @keyframes mbankfloat { 50% { transform: translateY(-.5cqw); } }
+    /* banknotes that fly between the bank, the jar and the players */
+    .mnote { position: absolute; z-index: 12; width: 4.6cqw; height: 2.5cqw; margin: -1.25cqw 0 0 -2.3cqw; border-radius: .5cqw; pointer-events: none;
+      background: linear-gradient(135deg, #7fe0a6, #34a867 55%, #2a8f57); border: .2cqw solid #e9fff1; box-shadow: 0 .6cqw 1.2cqw #0b4a2a55;
+      display: grid; place-items: center; color: #fff; font-weight: 900; font-size: 1.6cqw; text-shadow: 0 .1cqw .2cqw #0005; }
+    .mnote.gold { width: 3cqw; height: 3cqw; margin: -1.5cqw 0 0 -1.5cqw; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3b0, #ffc83c 55%, #d89a12); border-color: #fff6cf; box-shadow: 0 .5cqw 1cqw #7a520055; color: #8a5a00; text-shadow: none; }
+    #monoStage .tkn.gotcash { animation: tcash .5s cubic-bezier(.2, 1.8, .4, 1); }
+    @keyframes tcash { 40% { transform: scale(1.3); box-shadow: 0 0 0 .8cqw #34d39966; } }
+    @media (prefers-reduced-motion: reduce) { .mbank .bi { animation: none !important; } }
     @media (prefers-reduced-motion: reduce) {
       #monoCenter, #monoCenter::before, #monoStage .mturn, #monoStage .tkn.turn, #monoDock .btn-primary::after, #monoDock .btn.glow, .mono-layout .mp.turn { animation: none !important; }
     }
@@ -4673,7 +4713,7 @@ window.HubNet = (function () {
       if (!busySince) { busySince = Date.now(); return; }
       if (Date.now() - busySince > 40000) { busySince = 0; busy = false; fxBusy = false; try { clearFx(); } catch (e) { } if (gameId) pollNow(true); }
     }, 3000);
-    function show(id) { ['gate', 'joining', 'portal', 'lobby', 'room', 'chessView', 'ludoView', 't29View', 'monoView', 'ttView'].forEach(x => $(x).classList.toggle('hidden', x !== id)); document.body.classList.toggle('ludo-active', id === 'ludoView' || id === 'monoView' || id === 't29View' || id === 'chessView' || id === 'ttView' || id === 'sapView'); window.scrollTo(0, 0); }
+    function show(id) { ['gate', 'joining', 'portal', 'lobby', 'room', 'chessView', 'ludoView', 't29View', 'monoView', 'ttView'].forEach(x => $(x).classList.toggle('hidden', x !== id)); document.body.classList.toggle('mono-active', id === 'monoView'); document.body.classList.toggle('ludo-active', id === 'ludoView' || id === 'monoView' || id === 't29View' || id === 'chessView' || id === 'ttView' || id === 'sapView'); window.scrollTo(0, 0); }
     // Fast mode: shorter dice and token animations (saved on this device).
     let fastFx = store.get('mgh_fast') === '1';
     const FXS = () => (fastFx ? 0.45 : 1);
@@ -5480,6 +5520,10 @@ window.HubNet = (function () {
     const MONO_HY = { 'Kamrangir.': 'Kam\u00adran\u00adgir', 'Jatrabari': 'Jatra\u00adbari', 'Mohammad.': 'Mohd\u00adpur', 'Motijheel': 'Moti\u00adjheel', 'Shahbagh': 'Shah\u00adbagh',
       'Dhanmondi': 'Dhan\u00admondi', 'Lalmatia': 'Lal\u00admatia', 'Kamalapur': 'Kama\u00adla\u00adpur', 'Gulshan 1': 'Gul\u00adshan 1', 'Surprise': 'Sur\u00adprise', 'Fortune': 'For\u00adtune' };
     /** Only the top and bottom rows are narrow; the side columns keep whole names. */
+    /** A landmark for each place, drawn faintly behind its name. */
+    const MONO_ICON = { 'Kamrangirchar': '🛶', 'Jatrabari': '🚌', 'Mirpur': '🦁', 'Mohammadpur': '🕌', 'Uttara': '🏘️', 'Farmgate': '🚦', 'Tejgaon': '🏭', 'Karwan Bazar': '🥬',
+      'Malibagh': '🛺', 'Rampura': '📺', 'Badda': '🏗️', 'Motijheel': '🏦', 'Paltan': '⚽', 'Shahbagh': '🌸', 'Dhanmondi': '🌳', 'Lalmatia': '🏡', 'Gulshan 1': '🛍️',
+      'Banani': '🍽️', 'Baridhara': '🏛️', 'Gulshan 2': '🏙️', 'Bashundhara': '🏬', 'Hatirjheel': '🌉' };
     function monoShort(s, i) { const n = MONO_SHORT[s.n] || s.n; return (i === undefined || (i > 0 && i < 10) || (i > 20 && i < 30)) && MONO_HY[n] ? MONO_HY[n] : n; }
     function monoSpd() { return prefersReducedMotion() || document.hidden ? .05 : 1; }
     function dieFace(el, n) { el.innerHTML = ''; for (let k = 0; k < 9; k++) { const s = document.createElement('s'); if (PIPS[n].indexOf(k) !== -1) s.className = 'on'; el.appendChild(s); } el.dataset.v = String(n); }
@@ -5505,7 +5549,8 @@ window.HubNet = (function () {
       let body = 'Price <b>' + monoTk(s.p) + '</b>';
       if (s.t === 'prop') body += '<br>Rent ' + monoTk(s.r[0]) + ' · with houses up to ' + monoTk(s.r[5]) + '<br>Houses cost ' + monoTk(monoInfo.groups[s.g].cost);
       else if (s.t === 'rail') body += '<br>Rent ' + monoTk(monoInfo.rail[1]) + ' to ' + monoTk(monoInfo.rail[4]) + ' by stations owned'; else body += '<br>Rent ' + monoTk(4 * (monoInfo.x || 1)) + ' or ' + monoTk(10 * (monoInfo.x || 1)) + ' times the dice';
-      box.innerHTML = '<div class="dh" style="background:' + col + '">' + esc(s.n) + '</div><div class="db">' + body + '</div>'; box.classList.remove('hidden');
+      const di = s.t === 'prop' ? MONO_ICON[s.n] || '🏠' : s.t === 'rail' ? '🚆' : s.n === 'Electricity' ? '💡' : '🚰';
+      box.innerHTML = '<div class="dh" style="background-color:' + col + '"><span class="di">' + di + '</span><span>' + esc(s.n) + '</span></div><div class="db">' + body + '</div>'; box.classList.remove('hidden');
     }
     function monoSqInfo(g, i) {
       const s = monoInfo.board[i], st = g.state, o = st.owner[i];
@@ -5526,9 +5571,9 @@ window.HubNet = (function () {
     function buildMonoBoard(g) {
       const el = $('monoBoard'); el.innerHTML = ''; monoBuiltFor = g.id; monoPanelsFor = ''; monoShownCash = []; monoSel = -1;
       monoInfo.board.forEach((s, i) => {
-        const d = document.createElement('div'), cell = monoCell(i); d.id = 'msq' + i; d.className = 'msq' + (i % 10 === 0 ? ' corner' : ''); d.style.gridRow = cell.r; d.style.gridColumn = cell.c;
+        const d = document.createElement('div'), cell = monoCell(i); d.id = 'msq' + i; d.className = 'msq ' + ({ prop: 'prop', rail: 'rail', util: 'util', tax: 'tax', fortune: 'card', chance: 'card', go: 'go', jail: 'jailsq', free: 'free', gotojail: 'cop' }[s.t] || '') + (i % 10 === 0 ? ' corner' : ''); if (s.t === 'prop') d.style.setProperty('--g', monoInfo.groups[s.g].color); d.style.gridRow = cell.r; d.style.gridColumn = cell.c;
         let h = '';
-        if (s.t === 'prop') h = '<span class="band" style="background:' + monoInfo.groups[s.g].color + '"></span><span class="nm">' + esc(monoShort(s, i)) + '</span><span class="pr">' + monoTkS(s.p) + '</span>';
+        if (s.t === 'prop') h = '<span class="band" style="background-color:' + monoInfo.groups[s.g].color + '"></span><span class="ic">' + (MONO_ICON[s.n] || '🏠') + '</span><span class="nm">' + esc(monoShort(s, i)) + '</span><span class="pr">' + monoTkS(s.p) + '</span>';
         else if (s.t === 'rail') h = '<span class="big">🚆</span><span class="nm">' + esc(monoShort(s, i)) + '</span><span class="pr">' + monoTkS(s.p) + '</span>';
         else if (s.t === 'util') h = '<span class="big">' + (s.n === 'Electricity' ? '💡' : '🚰') + '</span><span class="nm">' + esc(monoShort(s, i)) + '</span><span class="pr">' + monoTkS(s.p) + '</span>';
         else if (s.t === 'tax') h = '<span class="big">💸</span><span class="nm">' + esc(monoShort(s, i)) + '</span><span class="pr">' + monoTkS(s.v) + '</span>';
@@ -5543,7 +5588,7 @@ window.HubNet = (function () {
         el.appendChild(d);
       });
       const c = document.createElement('div'); c.className = 'mcenter'; c.id = 'monoCenter';
-      c.innerHTML = '<div class="mturn" id="mTurn"></div><div class="mdice" id="mDice"><div class="die"></div><div class="die"></div></div><div class="mbanner" id="mBanner">Welcome to Monopoly!</div><div class="mdeed hidden" id="mDeed"></div>';
+      c.innerHTML = '<div class="mturn" id="mTurn"></div><div class="mdice" id="mDice"><div class="die"></div><div class="die"></div></div><div class="mbanner" id="mBanner">Welcome to Monopoly!</div><div class="mdeed hidden" id="mDeed"></div><div class="mbank" id="mBank"><span class="bi">🏦<span class="stack"><i></i><i></i><i></i></span></span>BANK<span class="amt" id="mBankAmt"></span></div><div class="mjar" id="mJar"><span class="bi">🫙</span>JACKPOT<span class="amt" id="mJarAmt">৳0</span></div>';
       el.appendChild(c);
       document.querySelectorAll('#mDice .die').forEach(d => dieFace(d, 1));
       buildMonoTokens(g);
@@ -5784,10 +5829,11 @@ window.HubNet = (function () {
     function monoSnap(g) {
       const st = g.state;
       monoDsp = { cash: st.cash.slice(), owner: Object.assign({}, st.owner), houses: Object.assign({}, st.houses), mort: Object.assign({}, st.mort), jail: st.jail.slice(), bankrupt: st.bankrupt.slice(), turn: st.turn,
-        loan: (st.loan || []).slice(), lease: Object.assign({}, st.lease || {}), jfree: (st.jfree || []).slice() };
+        loan: (st.loan || []).slice(), lease: Object.assign({}, st.lease || {}), jfree: (st.jfree || []).slice(), pot: st.pot || 0 };
       monoDisp = st.pos.slice(); placeTokens(); paintMonoSquares(g); paintMonoPanels(g); monoSetTurn(g, st.turn);
       if (!monoRolling && st.dice && st.dice[0]) document.querySelectorAll('#mDice .die').forEach((d, i) => { if (d.dataset.v !== String(st.dice[i])) dieFace(d, st.dice[i]); });
       paintMonoDock(g, monoPlaying); monoDeed(g); paintMonoMine(g); paintMonoDeals(g); paintMonoLog(g);
+      paintMonoJar();
       $('monoPot').textContent = '☕ Jackpot ' + monoTk(st.pot || 0); $('monoPot').classList.toggle('hidden', !st.pot);
       $('monoRound').textContent = st.maxRound ? 'Round ' + Math.min(st.round, st.maxRound) + ' / ' + st.maxRound : 'Round ' + st.round;
       if (monoSel >= 0) monoSqInfo(g, monoSel);
@@ -5821,6 +5867,37 @@ window.HubNet = (function () {
     }
     const MONO_PAY_FACES = ['💸', '😭', '🥲', '😵‍💫', '🫠'], MONO_GAIN_FACES = ['🤑', '💰', '😎', '🥳'];
     const monoPick = a => a[Math.floor(Math.random() * a.length)];
+    /** Where money comes from or goes to: a seat number, 'bank' or 'jar'. Its centre in the stage's own coordinates. */
+    function monoSpot(w) {
+      const stage = $('monoStage'), el = w === 'bank' ? $('mBank') : w === 'jar' ? $('mJar') : $('tkn' + w); if (!stage || !el) return null;
+      const a = stage.getBoundingClientRect(), b = el.getBoundingClientRect();
+      return { x: b.left - a.left + b.width / 2, y: b.top - a.top + b.height / 2 - (w === 'bank' || w === 'jar' ? b.height * .15 : 0), el: el };
+    }
+    /** Banknotes (and a few coins) fly from one place to another along an arc. Big amounts send more notes. */
+    function monoFly(from, to, v) {
+      if (!(v > 0) || prefersReducedMotion() || document.hidden || from === to) return;
+      const stage = $('monoStage'), A = monoSpot(from), B = monoSpot(to); if (!stage || !A || !B) return;
+      const n = Math.max(3, Math.min(9, Math.round(2 + Math.log10(v) * 2))), lift = Math.min(stage.clientWidth * .22, 40 + Math.hypot(B.x - A.x, B.y - A.y) * .35);
+      for (let k = 0; k < n; k++) {
+        const el = document.createElement('div'), coin = k % 3 === 2; el.className = 'mnote' + (coin ? ' gold' : ''); el.textContent = '৳';
+        stage.appendChild(el);
+        const jx = (Math.random() - .5) * 18, jy = (Math.random() - .5) * 12, mx = (A.x + B.x) / 2 + jx * 2, my = Math.max(12, Math.min(A.y, B.y) - lift + jy * 2), spin = (Math.random() - .5) * 540;
+        const anim = el.animate([
+          { left: A.x + jx + 'px', top: A.y + jy + 'px', transform: 'scale(.3) rotate(0deg)', opacity: 0 },
+          { left: A.x + jx + 'px', top: A.y + jy - 8 + 'px', transform: 'scale(1.1) rotate(' + spin * .2 + 'deg)', opacity: 1, offset: .15 },
+          { left: mx + 'px', top: my + 'px', transform: 'scale(1.15) rotate(' + spin * .6 + 'deg)', opacity: 1, offset: .55 },
+          { left: B.x + 'px', top: B.y + 'px', transform: 'scale(.45) rotate(' + spin + 'deg)', opacity: .9 }
+        ], { duration: 820 + Math.random() * 180, delay: k * 75, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'forwards' });
+        anim.onfinish = () => {
+          el.remove(); if (k !== n - 1) return;
+          const t = B.el; t.classList.remove('bump', 'gotcash'); void t.offsetWidth; t.classList.add(to === 'bank' || to === 'jar' ? 'bump' : 'gotcash');
+        };
+      }
+    }
+    function paintMonoJar() {
+      const j = $('mJarAmt'), d = monoDsp; if (j && d) j.textContent = monoTk(d.pot || 0);
+      const b = $('mBankAmt'); if (b && d && d.loan) { const out = d.loan.reduce((x, y) => x + (y || 0), 0); b.textContent = out ? 'lent ' + monoTk(out) : ''; }
+    }
     async function monoHandle(g, e, spd) {
       const me = mySeat(g), nm = i => (i === me ? 'You' : pname(g, i)), d = monoDsp;
       if (e.t === 'turn') { d.turn = e.p; monoSetTurn(g, e.p); paintMonoPanels(g); placeTokens(); paintMonoDock(g, true); if (e.p === me) { sfx.ding(); try { navigator.vibrate && navigator.vibrate(80); } catch (x) { /* ignore */ } } await sleep(300 * spd); }
@@ -5830,7 +5907,7 @@ window.HubNet = (function () {
       }
       else if (e.t === 'move') { if (!e.jump && d.jail[e.p]) { d.jail[e.p] = false; paintMonoPanels(g); monoBubble(e.p, '🏃'); } await monoHop(g, e.p, e.from, e.to, e.jump, spd); monoLand(e.to); sfx.land(); await sleep(250 * spd); }
       else if (e.t === 'go' || e.t === 'gain') {
-        d.cash[e.p] += e.v; if (e.why === 'loan' && d.loan) d.loan[e.p] = (d.loan[e.p] || 0) + e.v; floatCash(e.p, e.v); paintMonoPanels(g); sfx.coin();
+        d.cash[e.p] += e.v; if (e.why === 'loan' && d.loan) d.loan[e.p] = (d.loan[e.p] || 0) + e.v; if (e.why === 'pot') d.pot = 0; monoFly(e.why === 'pot' ? 'jar' : 'bank', e.p, e.v); paintMonoJar(); floatCash(e.p, e.v); paintMonoPanels(g); sfx.coin();
         if (e.t === 'go') { monoSay(nm(e.p) + (e.v > monoInfo.go ? ' landed on START: +' : ' passed START: +') + monoTk(e.v), 'good'); monoBubble(e.p, e.v > monoInfo.go ? '🤩' : '💰'); }
         else if (e.why === 'loan') { monoBubble(e.p, '🏦'); } if (e.why === 'loan') monoSay('🏦 ' + nm(e.p) + (e.p === me ? ' borrow ' : ' borrows ') + monoTk(e.v) + ' from the bank');
         else if (e.why === 'pot') { monoSay('☕ ' + nm(e.p) + (e.p === me ? ' win' : ' wins') + ' the Tea Break jackpot: +' + monoTk(e.v) + '!', 'good'); sfx.cheer(); monoBubble(e.p, '🤑'); monoStamp(20, 'JACKPOT!', '#ff9f1c'); emojiShower(22, ['💰', '🪙', '💵', '☕', '✨']); }
@@ -5838,22 +5915,24 @@ window.HubNet = (function () {
         await sleep((e.t === 'gain' && e.why ? 900 : 550) * spd);
       }
       else if (e.t === 'deal') {
-        if (e.kind === 'trade') { (e.give || []).forEach(i => { d.owner[i] = e.to; }); (e.get || []).forEach(i => { d.owner[i] = e.from; }); if (e.cash) { d.cash[e.from] -= e.cash; d.cash[e.to] += e.cash; floatCash(e.from, -e.cash); floatCash(e.to, e.cash); } }
-        else { d.cash[e.to] -= e.adv; d.cash[e.from] += e.adv; if (d.lease) d.lease[e.idx] = { to: e.to, from: e.from, until: 0 }; if (e.adv) { floatCash(e.to, -e.adv); floatCash(e.from, e.adv); } }
+        if (e.kind === 'trade') { (e.give || []).forEach(i => { d.owner[i] = e.to; }); (e.get || []).forEach(i => { d.owner[i] = e.from; }); if (e.cash) { d.cash[e.from] -= e.cash; d.cash[e.to] += e.cash; if (e.cash > 0) monoFly(e.from, e.to, e.cash); else monoFly(e.to, e.from, -e.cash); floatCash(e.from, -e.cash); floatCash(e.to, e.cash); } }
+        else { d.cash[e.to] -= e.adv; d.cash[e.from] += e.adv; monoFly(e.to, e.from, e.adv); if (d.lease) d.lease[e.idx] = { to: e.to, from: e.from, until: 0 }; if (e.adv) { floatCash(e.to, -e.adv); floatCash(e.from, e.adv); } }
         paintMonoSquares(g); paintMonoPanels(g); (e.kind === 'trade' ? (e.give || []).concat(e.get || []) : [e.idx]).forEach(i => { monoLand(i); monoStamp(i, e.kind === 'trade' ? 'TRADED 🤝' : 'LEASED 🌾', e.kind === 'trade' ? '#7c5cff' : '#2bb673'); }); monoBubble(e.from, '🤝'); monoBubble(e.to, '🤝'); sfx.cheer();
         monoSay(e.kind === 'trade' ? '🤝 Trade done: ' + nm(e.from) + ' & ' + nm(e.to) : '🌾 ' + monoInfo.board[e.idx].n + ' on lease to ' + nm(e.to), 'good'); await sleep(1300 * spd);
       }
       else if (e.t === 'pay') {
-        d.cash[e.from] -= e.v; if (e.to >= 0) d.cash[e.to] += e.v; floatCash(e.from, -e.v); if (e.to >= 0) floatCash(e.to, e.v); paintMonoPanels(g);
+        d.cash[e.from] -= e.v; if (e.to >= 0) d.cash[e.to] += e.v; const toJar = e.to < 0 && (e.why === 'tax' || e.why === 'jail' || e.why === 'card'); if (toJar) d.pot = (d.pot || 0) + e.v;
+        monoFly(e.from, e.to >= 0 ? e.to : toJar ? 'jar' : 'bank', e.v); floatCash(e.from, -e.v); if (e.to >= 0) floatCash(e.to, e.v); paintMonoPanels(g);
         if (e.why === 'loan' && d.loan) d.loan[e.from] = Math.max(0, (d.loan[e.from] || 0) - e.v);
         if (e.why === 'jail') { d.jail[e.from] = false; placeTokens(); }
+        setTimeout(paintMonoJar, 700);
         const v = monoTk(e.v), verb = e.why === 'rent' ? ' pay ' + v + ' rent to ' + (e.to === me ? 'you' : pname(g, e.to)) : e.why === 'tax' ? ' pay ' + v + ' tax' : e.why === 'jail' ? ' pay ' + v + ' to leave Jail' : e.why === 'loan' ? ' pay back ' + v + ' to the bank' : e.why === 'interest' ? ' pay ' + v + ' loan interest' : ' pay ' + v;
         monoSay((e.from === me ? 'You' : pname(g, e.from)) + verb.replace(/^ pay/, e.from === me ? ' pay' : ' pays'), e.from === me ? 'bad' : (e.to === me ? 'good' : ''));
         monoBubble(e.from, e.why === 'rent' ? monoPick(MONO_PAY_FACES) : e.why === 'tax' ? '🧾' : e.why === 'interest' ? '📉' : '💸'); if (e.to >= 0) monoBubble(e.to, monoPick(MONO_GAIN_FACES));
         if (e.from === me) sfx.lose(); else sfx.coin(); await sleep(950 * spd);
       }
-      else if (e.t === 'buy') { d.owner[e.idx] = e.p; d.cash[e.p] -= e.v; paintMonoSquares(g); paintMonoPanels(g); floatCash(e.p, -e.v); monoLand(e.idx); monoStamp(e.idx, 'SOLD!', MONO_COLS[e.p]); monoBubble(e.p, '😎'); if (e.p === me) { sfx.cheer(); confettiBurst && confettiBurst(30); } else sfx.land(); monoSay(nm(e.p) + (e.p === me ? ' bought ' : ' bought ') + monoInfo.board[e.idx].n + '!', 'good'); await sleep(900 * spd); }
-      else if (e.t === 'build') { d.houses[e.idx] = (d.houses[e.idx] || 0) + 1; d.cash[e.p] -= e.v; paintMonoSquares(g); paintMonoPanels(g); floatCash(e.p, -e.v); monoLand(e.idx); monoBubble(e.p, (d.houses[e.idx] || 0) >= 5 ? '🏨' : '🏠'); sfx.land(); monoSay(nm(e.p) + ' built on ' + monoInfo.board[e.idx].n, 'good'); await sleep(700 * spd); }
+      else if (e.t === 'buy') { d.owner[e.idx] = e.p; d.cash[e.p] -= e.v; monoFly(e.p, 'bank', e.v); paintMonoSquares(g); paintMonoPanels(g); floatCash(e.p, -e.v); monoLand(e.idx); monoStamp(e.idx, 'SOLD!', MONO_COLS[e.p]); monoBubble(e.p, '😎'); if (e.p === me) { sfx.cheer(); confettiBurst && confettiBurst(30); } else sfx.land(); monoSay(nm(e.p) + (e.p === me ? ' bought ' : ' bought ') + monoInfo.board[e.idx].n + '!', 'good'); await sleep(900 * spd); }
+      else if (e.t === 'build') { d.houses[e.idx] = (d.houses[e.idx] || 0) + 1; d.cash[e.p] -= e.v; monoFly(e.p, 'bank', e.v); paintMonoSquares(g); paintMonoPanels(g); floatCash(e.p, -e.v); monoLand(e.idx); monoBubble(e.p, (d.houses[e.idx] || 0) >= 5 ? '🏨' : '🏠'); sfx.land(); monoSay(nm(e.p) + ' built on ' + monoInfo.board[e.idx].n, 'good'); await sleep(700 * spd); }
       else if (e.t === 'card') { monoSay('🎁 ' + e.x, 'card'); monoBubble(e.p, /Collect|gift|win|error/.test(e.x) ? '🎉' : /Pay|fine|bill|fees/.test(e.x) ? '🙈' : /Jail/.test(e.x) ? '😬' : '🃏'); sfx.ding(); await sleep(1700 * spd); }
       else if (e.t === 'jail') { d.jail[e.p] = true; paintMonoPanels(g); placeTokens(); monoBubble(e.p, '😱'); monoStamp(10, 'LOCKED 🔒', '#ff5c7a'); monoSay(nm(e.p) + (e.p === me ? ' go to Jail! 👮' : ' goes to Jail! 👮'), 'bad'); const sg = $('monoStage'); sg.classList.remove('shake'); void sg.offsetWidth; sg.classList.add('shake'); sfx.kick(); await sleep(1000 * spd); }
       else if (e.t === 'bust') { d.bankrupt[e.p] = true; paintMonoPanels(g); monoBubble(e.p, '💀'); placeTokens(); monoSay(nm(e.p) + (e.p === me ? ' are bankrupt!' : ' is bankrupt!'), 'bad'); sfx.lose(); await sleep(1300 * spd); }
