@@ -678,6 +678,82 @@
     /* Light app, but the game tables (29's felt, the Monopoly board, the table tennis scene) stay dark: light text on them */
     .felt, .mono-stage, .mono-dock, .tt-stage, .t29sum, .toast { --text: #edf4ff; --muted: #9aabc2; --line: rgba(203, 216, 235, .16); --panel: #121d2e; --panel-2: #19263a; --panel-3: #22334b; color: var(--text); }
     .mono-dock .btn-danger { color: #ffd6d6; border-color: rgba(236,83,91,.5); background: rgba(236,83,91,.28); }
+    /* ===== Monopoly: soft, modern look (pastel glass board, drifting colour clouds, springy motion) ===== */
+    #monoStage { --text: #14213d; --muted: #5b6475; --line: #dde2ea; color: #14213d; padding: 1.1cqw; border-radius: 3.4cqw;
+      background: linear-gradient(145deg, #e3ebff, #f1e7ff 48%, #dcf6ee); box-shadow: 0 2.4cqw 6cqw #2f5bea26, 0 .4cqw 1.2cqw #14213d14, inset 0 0 0 1px #ffffffcc; }
+    #monoBoard { gap: .45cqw; }
+    #monoStage .msq { background: rgba(255, 255, 255, .86); border-radius: 1.3cqw; color: #14213d; border: 0;
+      box-shadow: 0 .25cqw .7cqw #14213d14, inset 0 0 0 1px #ffffffaa; transition: transform .3s cubic-bezier(.2, 1.5, .4, 1), box-shadow .3s, background .4s; }
+    #monoStage .msq:hover { transform: translateY(-.5cqw) scale(1.07); box-shadow: 0 1.2cqw 2.4cqw #2f5bea33; z-index: 4; }
+    #monoStage .msq .band { margin: .35cqw .35cqw 0; border-radius: .9cqw; height: 21%; flex-basis: 21%; align-self: stretch; box-shadow: inset 0 -.3cqw 0 #00000018; }
+    #monoStage .msq .nm { font-weight: 800; color: #1f2a44; }
+    #monoStage .msq .pr { color: #5b6475; opacity: 1; font-weight: 700; }
+    #monoStage .msq.corner { background: linear-gradient(160deg, #ffffff, #eef2ff); }
+    #monoStage .msq .own { left: .35cqw; right: .35cqw; bottom: .35cqw; height: 17%; border-radius: .9cqw; font-size: 1.45cqw; letter-spacing: .02em; box-shadow: 0 .2cqw .5cqw #0002; }
+    #monoStage .msq.mort { filter: grayscale(.85) opacity(.75); }
+    #monoStage .msq.trail { background: linear-gradient(180deg, #fff8dc, #ffe9a8); transform: translateY(-.3cqw); }
+    #monoStage .msq.sel { outline: .45cqw solid #7c5cff; outline-offset: .15cqw; }
+    #monoStage .msq.land { animation: mland2 1.1s cubic-bezier(.2, 1.4, .4, 1); z-index: 3; }
+    @keyframes mland2 { 0% { transform: scale(1); box-shadow: 0 0 0 0 #7c5cff88; } 25% { transform: scale(1.18, .9); } 45% { transform: scale(.94, 1.1); box-shadow: 0 0 0 1.2cqw #7c5cff33; } 70% { transform: scale(1.04); } 100% { transform: none; box-shadow: 0 0 0 2.4cqw #7c5cff00; } }
+    #monoCenter { border-radius: 2.6cqw; overflow: hidden; background: linear-gradient(135deg, #8ea2ff, #a98bff 38%, #73d7cb 72%, #8ec5ff); background-size: 220% 220%; animation: mgrad 20s ease-in-out infinite; box-shadow: inset 0 0 0 1px #ffffff55, inset 0 -3cqw 6cqw #4b3fbf22; }
+    @keyframes mgrad { 0%, 100% { background-position: 0% 40%; } 50% { background-position: 100% 60%; } }
+    #monoCenter::before { inset: -25%; background: radial-gradient(circle at 22% 28%, #ffffff66 0 9%, transparent 26%), radial-gradient(circle at 78% 72%, #ffffff4d 0 8%, transparent 24%), radial-gradient(circle at 62% 18%, #ffd6f066 0 7%, transparent 22%), radial-gradient(circle at 30% 80%, #c8fff166 0 8%, transparent 24%); filter: blur(1.6cqw); animation: mdrift 26s ease-in-out infinite alternate; }
+    @keyframes mdrift { from { transform: translate(-4%, -3%) rotate(0deg); } to { transform: translate(4%, 3%) rotate(18deg); } }
+    #monoCenter::after { content: 'ঢাকা'; position: absolute; left: 0; right: 0; bottom: 3%; text-align: center; font-size: 10cqw; font-weight: 900; letter-spacing: .12em; color: #ffffff26; pointer-events: none; }
+    #monoStage .mturn { background: #ffffff33; border: .3cqw solid var(--c, #fff); color: #fff; text-shadow: 0 .2cqw .6cqw #0003; box-shadow: 0 .6cqw 1.6cqw #3b2f9a33; animation: mbreath 3.2s ease-in-out infinite; }
+    @keyframes mbreath { 50% { transform: scale(1.04); box-shadow: 0 .9cqw 2.4cqw #3b2f9a44; } }
+    #monoStage .die { background: linear-gradient(150deg, #ffffff, #eef1ff); border-radius: 3cqw; box-shadow: 0 1.4cqw 2.8cqw #3b2f9a44, inset 0 -.7cqw 0 #7c5cff1f; }
+    #monoStage .die s.on { background: radial-gradient(circle at 35% 30%, #5b4bd8, #2b1f86); }
+    #monoStage .mbanner { color: #fff; background: #ffffff2e; border: 1px solid #ffffff55; box-shadow: 0 .8cqw 2cqw #3b2f9a33; text-shadow: 0 .2cqw .6cqw #0003; border-radius: 4cqw; }
+    #monoStage .mbanner.pop { animation: mpop .55s cubic-bezier(.2, 1.6, .4, 1); }
+    @keyframes mpop { 0% { transform: scale(.5) rotate(-4deg); opacity: 0; } 60% { transform: scale(1.08) rotate(1deg); opacity: 1; } 100% { transform: none; } }
+    #monoStage .mbanner.good { background: linear-gradient(135deg, #2bc48add, #1fa3a0dd); }
+    #monoStage .mbanner.bad { background: linear-gradient(135deg, #ff7a8add, #ff9a62dd); }
+    #monoStage .mbanner.card { background: linear-gradient(135deg, #9b7bffdd, #6b8cffdd); }
+    #monoStage .mdeed { border-radius: 2.2cqw; box-shadow: 0 2cqw 4cqw #3b2f9a55; animation: mpop .5s cubic-bezier(.2, 1.6, .4, 1); color: #14213d; }
+    #monoStage .tkn { border-width: .45cqw; box-shadow: 0 .9cqw 1.4cqw #14213d40, 0 0 0 .2cqw #fff; transition: left .17s cubic-bezier(.3, 1.4, .5, 1), top .17s cubic-bezier(.3, 1.4, .5, 1), opacity .5s; }
+    #monoStage .tkn.me { box-shadow: 0 .9cqw 1.4cqw #14213d40, 0 0 0 .5cqw #ffc93c; }
+    #monoStage .tkn.turn:not(.hop) { animation: tbob 1.6s ease-in-out infinite; }
+    @keyframes tbob { 50% { transform: translateY(-22%); } }
+    #monoStage .tkn.hop { animation: thop2 .2s ease-out; }
+    @keyframes thop2 { 0% { transform: scale(1.15, .85); } 45% { transform: translateY(-55%) scale(.88, 1.14); } 85% { transform: translateY(0) scale(1.12, .9); } 100% { transform: none; } }
+    #monoStage .tkn.jailed { filter: saturate(.6); }
+    #monoStage .tkn.jailed::after { content: '🔒'; position: absolute; right: -35%; bottom: -30%; font-size: calc(var(--tk, 24px) * .55); line-height: 1; filter: drop-shadow(0 1px 1px #0006); animation: mpop .5s cubic-bezier(.2, 1.6, .4, 1); }
+    #monoStage .tkn.jailed { overflow: visible; } #monoStage .tkn.jailed > * { border-radius: 50%; overflow: hidden; }
+    #monoStage .tkn.jailed::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: repeating-linear-gradient(90deg, transparent 0 20%, #14213dbb 20% 30%); pointer-events: none; }
+    #monoStage .tkn.out { animation: tbust 1.2s ease-in forwards; }
+    @keyframes tbust { to { transform: rotate(720deg) scale(.2); opacity: .15; } }
+    /* stamps and bubbles drawn over the board */
+    .mstamp { position: absolute; z-index: 8; pointer-events: none; transform: translate(-50%, -50%); padding: .6cqw 1.6cqw; border-radius: 1.4cqw; font-weight: 900; font-size: 2.6cqw; color: #fff; white-space: nowrap; background: var(--c, #7c5cff); box-shadow: 0 1cqw 2.4cqw #0003; animation: mstamp 1.5s cubic-bezier(.2, 1.5, .4, 1) forwards; }
+    @keyframes mstamp { 0% { transform: translate(-50%, -50%) scale(3) rotate(-18deg); opacity: 0; } 18% { transform: translate(-50%, -50%) scale(.9) rotate(-8deg); opacity: 1; } 28% { transform: translate(-50%, -50%) scale(1.05) rotate(-10deg); } 75% { transform: translate(-50%, -50%) scale(1) rotate(-10deg); opacity: 1; } 100% { transform: translate(-50%, -110%) scale(.9) rotate(-10deg); opacity: 0; } }
+    .mbubble { position: absolute; z-index: 9; pointer-events: none; transform: translate(-50%, -100%); font-size: 4.2cqw; line-height: 1; filter: drop-shadow(0 .4cqw .6cqw #0003); animation: mbub 1.6s cubic-bezier(.2, 1.6, .4, 1) forwards; }
+    @keyframes mbub { 0% { transform: translate(-50%, -40%) scale(0); } 20% { transform: translate(-50%, -120%) scale(1.25); } 35% { transform: translate(-50%, -110%) scale(1); } 80% { opacity: 1; } 100% { transform: translate(-50%, -190%) scale(.9); opacity: 0; } }
+    .mcoin { position: fixed; z-index: 120; pointer-events: none; font-size: 20px; line-height: 1; filter: drop-shadow(0 2px 3px #0003); }
+    /* the dock and the side cards: light glass */
+    #monoDock { --text: #14213d; --muted: #5b6475; --line: #dde2ea; --panel: #fff; --panel-2: #f5f7fa; --panel-3: #eef2f8; color: #14213d;
+      background: rgba(255, 255, 255, .86); backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4); border: 1px solid #ffffff; box-shadow: 0 14px 40px #2f5bea2e, 0 2px 8px #14213d14; border-radius: 22px; }
+    #monoDock.mine { border-color: #c9b8ff; box-shadow: 0 14px 40px #7c5cff38, 0 0 0 4px #7c5cff22; }
+    #monoDock .btn { background: #f2f4fb; color: #14213d; border: 1px solid #e1e6f2; transition: transform .2s cubic-bezier(.2, 1.6, .4, 1), box-shadow .2s; }
+    #monoDock .btn:hover { transform: translateY(-2px); box-shadow: 0 6px 16px #2f5bea22; }
+    #monoDock .btn:active { transform: scale(.96); }
+    #monoDock .btn-primary { position: relative; overflow: hidden; color: #fff; border: 0; background: linear-gradient(135deg, #5b7cfa, #8a63ff); box-shadow: 0 8px 22px #6a5cff55; }
+    #monoDock .btn-primary::after { content: ''; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%; background: linear-gradient(100deg, transparent, #ffffff66, transparent); animation: mshine 2.8s ease-in-out infinite; }
+    @keyframes mshine { 60%, 100% { left: 130%; } }
+    #monoDock .btn.glow { animation: mglow 2.4s ease-in-out infinite; }
+    @keyframes mglow { 50% { box-shadow: 0 8px 28px #6a5cff88, 0 0 0 6px #8a63ff22; transform: translateY(-1px); } }
+    #monoDock .btn-danger { color: #c0392b; background: #fff0f0; border-color: #ffd0d0; }
+    .mono-layout .mp { background: linear-gradient(160deg, #ffffff, #f4f6ff); border: 1px solid #e3e8f4; box-shadow: 0 6px 18px #2f5bea12; border-radius: 18px; }
+    .mono-layout .mp.turn { border-color: #b9a6ff; box-shadow: 0 10px 26px #7c5cff2e, 0 0 0 3px #8a63ff22; animation: mbreath2 3s ease-in-out infinite; transform: none; }
+    @keyframes mbreath2 { 50% { box-shadow: 0 12px 32px #7c5cff40, 0 0 0 6px #8a63ff14; } }
+    .mono-layout .mp-cash { background: linear-gradient(90deg, #2f5bea, #8a63ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .mono-layout .mp .fl.plus { color: #18b27a; text-shadow: 0 2px 6px #18b27a44; } .mono-layout .mp .fl.minus { color: #ff5c7a; text-shadow: 0 2px 6px #ff5c7a44; }
+    .mono-layout .mono-sq, .mono-layout .mono-log, .mono-layout .mono-mine { border-radius: 18px; background: #ffffffcc; border: 1px solid #e3e8f4; box-shadow: 0 6px 18px #2f5bea0d; }
+    .mono-layout .mono-mine { padding: 4px 14px 10px; }
+    .mono-deals .bank { background: linear-gradient(135deg, #eef3ff, #f6efff); border-color: #d9e0ff; }
+    .mono-deals .offer.inc { background: linear-gradient(135deg, #fff8e6, #fff2f6); }
+    @media (prefers-reduced-motion: reduce) {
+      #monoCenter, #monoCenter::before, #monoStage .mturn, #monoStage .tkn.turn, #monoDock .btn-primary::after, #monoDock .btn.glow, .mono-layout .mp.turn { animation: none !important; }
+    }
 </style>
 <link rel="icon" href="mp-icon.svg" type="image/svg+xml">
 <link rel="icon" href="mp-favicon-32.png" sizes="32x32" type="image/png">
@@ -803,7 +879,7 @@
             <label class="field-label">Number of players</label>
             <select id="monoCount" class="field" onchange="lobbyChanged()"><option value="2">2 players</option><option value="3">3 players</option><option value="4" selected>4 players</option></select>
             <label class="field-label">Starting money 💰</label>
-            <select id="monoCash" class="field"><option value="1500">৳15 crore (tight)</option><option value="3000">৳30 crore</option><option value="5000">৳50 crore</option><option value="10000" selected>৳100 crore 💰</option></select>
+            <select id="monoCash" class="field"><option value="5000">৳50 crore (tight)</option><option value="10000" selected>৳100 crore 💰</option><option value="15000">৳150 crore</option><option value="20000">৳200 crore (rich)</option></select>
           </div>
           <div id="ttOpts" class="hidden">
             <label class="field-label"><span class="step">1</span> Game mode</label>
@@ -988,14 +1064,14 @@
         <div id="monoRules" class="how-card hidden">
           <b>How Monopoly works (simplified)</b>
           <ol>
-            <li>Roll the dice and move around the board. Everyone starts with cash (up to ৳100 crore) and gets ৳2 crore for passing START. Money is in lakh and crore.</li>
+            <li>Roll the dice and move around the board. Everyone starts with ৳100 crore (or what the host picks) and gets ৳12 crore for passing START. Places cost ৳3.6 to ৳24 crore. Money is in lakh and crore.</li>
             <li>Land on a free place and you may buy it. Land on someone else's place and you pay rent.</li>
             <li>Own every place of one colour to double the rent and to build houses (build evenly, up to a hotel).</li>
-            <li>Doubles let you roll again. Three doubles in a row send you to Jail. In Jail pay ৳50 lakh, roll a double, or wait 3 turns.</li>
-            <li>🏦 <b>Bank loan</b>: borrow any time, up to ৳5 crore plus half the price of your unmortgaged places. Each time you pass START you pay 10% interest on what you owe. Pay it back whenever you like. A loan counts against your net worth.</li>
+            <li>Doubles let you roll again. Three doubles in a row send you to Jail. In Jail you stay put: roll a double, pay a ৳3 crore fine, or use a Jail card. After 3 failed rolls you pay the fine and walk out.</li>
+            <li>🏦 <b>Bank loan</b>: borrow any time, up to ৳30 crore plus half the price of your unmortgaged places. Each time you pass START you pay 10% interest on what you owe. Pay it back whenever you like. A loan counts against your net worth.</li>
             <li>🤝 <b>Trade</b>: offer another player places and cash for their places and cash, any time. They accept or say no. Places with buildings on their colour cannot be traded (sell the buildings first).</li>
-            <li>🌾 <b>Borga</b>: give one of your places to another player for 3, 5 or 10 rounds. They pay you an advance now, and its rent is shared half and half. On their own land they pay only your half. It cannot be mortgaged or traded while on borga.</li>
-            <li>☕ <b>Tea Break jackpot</b>: taxes, fines and card payments go into a pot. Land on Tea Break to take it all. Landing right on START pays ৳4 crore (passing it pays ৳2 crore).</li>
+            <li>🌾 <b>Lease</b>: give one of your places to another player for 3, 5 or 10 rounds. They pay you an advance now, and its rent is shared half and half. On their own land they pay only your half. It cannot be mortgaged or traded while on borga.</li>
+            <li>☕ <b>Tea Break jackpot</b>: taxes, fines and card payments go into a pot. Land on Tea Break to take it all. Landing right on START pays ৳24 crore (passing it pays ৳12 crore).</li>
             <li>🎫 Some cards give a <b>Get out of Jail</b> card: keep it until you need it.</li>
             <li>Short of cash? Buildings are sold, places are mortgaged and the bank lends what it can, automatically. If that is not enough you are bankrupt.</li>
             <li>Classic: the last player left wins. Quick: after 20 rounds the player with the highest net worth wins.</li>
@@ -1458,8 +1534,8 @@
         setTimeout(() => el.remove(), 4800);
       }
     }
-    function emojiShower(n) {
-      if (prefersReducedMotion()) return; const layer = $('fxTop'), icons = ['🎉', '⭐', '🏆', '✨', '🎊'];
+    function emojiShower(n, set) {
+      if (prefersReducedMotion()) return; const layer = $('fxTop'), icons = set || ['🎉', '⭐', '🏆', '✨', '🎊'];
       for (let i = 0; i < (n || 26); i++) {
         const el = document.createElement('div'); el.className = 'coinfall'; el.textContent = icons[i % icons.length]; el.style.left = (Math.random() * 94) + 'vw'; layer.appendChild(el);
         el.animate([{ transform: 'translateY(0) rotate(0deg)' }, { transform: `translateY(110vh) rotate(${(Math.random() - .5) * 720}deg)` }],
@@ -2226,7 +2302,7 @@
       const s = monoInfo.board[st.pending.idx], col = s.t === 'prop' ? monoInfo.groups[s.g].color : '#5b6b63';
       let body = 'Price <b>' + monoTk(s.p) + '</b>';
       if (s.t === 'prop') body += '<br>Rent ' + monoTk(s.r[0]) + ' · with houses up to ' + monoTk(s.r[5]) + '<br>Houses cost ' + monoTk(monoInfo.groups[s.g].cost);
-      else if (s.t === 'rail') body += '<br>Rent ৳25 lakh to ৳2 cr by stations owned'; else body += '<br>Rent 4x or 10x the dice (in lakh)';
+      else if (s.t === 'rail') body += '<br>Rent ' + monoTk(monoInfo.rail[1]) + ' to ' + monoTk(monoInfo.rail[4]) + ' by stations owned'; else body += '<br>Rent ' + monoTk(4 * (monoInfo.x || 1)) + ' or ' + monoTk(10 * (monoInfo.x || 1)) + ' times the dice';
       box.innerHTML = '<div class="dh" style="background:' + col + '">' + esc(s.n) + '</div><div class="db">' + body + '</div>'; box.classList.remove('hidden');
     }
     function monoSqInfo(g, i) {
@@ -2234,14 +2310,14 @@
       document.querySelectorAll('.msq.sel').forEach(x => x.classList.remove('sel')); $('msq' + i).classList.add('sel'); monoSel = i;
       let t = '<b>' + esc(s.n) + '</b>';
       if (s.t === 'prop') t += ' · price ' + monoTk(s.p) + '<br>Rent: ' + s.r.slice(0, 5).map(monoTkS).join(' / ') + ' · Hotel ' + monoTk(s.r[5]) + '<br>Build cost: ' + monoTk(monoInfo.groups[s.g].cost) + ' each';
-      else if (s.t === 'rail') t += ' · price ' + monoTk(s.p) + '<br>Rent: ৳25 lakh / ৳50 lakh / ৳1 cr / ৳2 cr depending on how many stations the owner has';
-      else if (s.t === 'util') t += ' · price ' + monoTk(s.p) + '<br>Rent: 4 times the dice in lakh (10 times if the owner has both)';
-      else if (s.t === 'tax') t += '<br>Pay ' + monoTk(s.v) + ' (it goes into the Tea Break jackpot).'; else if (s.t === 'go') t += '<br>Collect ৳2 cr every time you pass, ৳4 cr if you land right on it.';
+      else if (s.t === 'rail') t += ' · price ' + monoTk(s.p) + '<br>Rent: ' + monoInfo.rail.slice(1).map(monoTkS).join(' / ') + ' depending on how many stations the owner has';
+      else if (s.t === 'util') t += ' · price ' + monoTk(s.p) + '<br>Rent: ' + monoTk(4 * (monoInfo.x || 1)) + ' times the dice (' + monoTk(10 * (monoInfo.x || 1)) + ' times if the owner has both)';
+      else if (s.t === 'tax') t += '<br>Pay ' + monoTk(s.v) + ' (it goes into the Tea Break jackpot).'; else if (s.t === 'go') t += '<br>Collect ' + monoTk(monoInfo.go) + ' every time you pass, ' + monoTk(2 * monoInfo.go) + ' if you land right on it.';
       else if (s.t === 'free') t += '<br>Take the jackpot: every tax, fine and card payment waits here.';
       else if (s.t === 'fortune' || s.t === 'chance') t += '<br>Draw a card.'; else if (s.t === 'gotojail') t += '<br>Go straight to Jail.';
       if (o !== undefined) t += '<br>Owner: <b style="color:' + MONO_COLS[o] + '">' + esc(pname(g, o)) + '</b>' + (st.mort[i] ? ' (mortgaged)' : '') + (st.houses[i] ? ' · ' + (st.houses[i] === 5 ? 'hotel' : st.houses[i] + ' house(s)') : '');
       const ls = st.lease && st.lease[i];
-      if (ls) t += '<br>🌾 On borga to <b style="color:' + MONO_COLS[ls.to] + '">' + esc(pname(g, ls.to)) + '</b> until round ' + ls.until + ': rent is shared half and half.';
+      if (ls) t += '<br>🌾 Leased to <b style="color:' + MONO_COLS[ls.to] + '">' + esc(pname(g, ls.to)) + '</b> until round ' + ls.until + ': rent is shared half and half.';
       if (s.t === 'free' && st.pot) t += '<br>☕ Jackpot now: <b>' + st.pot + '</b>';
       $('monoSq').innerHTML = t;
     }
@@ -2256,7 +2332,7 @@
         else if (s.t === 'tax') h = '<span class="big">💸</span><span class="nm">' + esc(monoShort(s)) + '</span><span class="pr">' + monoTkS(s.v) + '</span>';
         else if (s.t === 'fortune') h = '<span class="big">🎁</span><span class="nm">Fortune</span>';
         else if (s.t === 'chance') h = '<span class="big">❓</span><span class="nm">Surprise</span>';
-        else if (s.t === 'go') h = '<span class="big">🏁</span><span class="nm">START</span><span class="pr">+2cr</span>';
+        else if (s.t === 'go') h = '<span class="big">🏁</span><span class="nm">START</span><span class="pr">+' + monoTkS(monoInfo.go) + '</span>';
         else if (s.t === 'jail') h = '<span class="big">⛓️</span><span class="nm">Jail</span>';
         else if (s.t === 'free') h = '<span class="big">☕</span><span class="nm">Tea break</span>';
         else if (s.t === 'gotojail') h = '<span class="big">👮</span><span class="nm">Go to Jail</span>';
@@ -2289,6 +2365,7 @@
           const t = $('tkn' + s); if (!t) return; const a = (k / list.length) * Math.PI * 2 - Math.PI / 4, r = list.length > 1 ? tk * 0.36 : 0;
           t.style.left = (cx + Math.cos(a) * r) + 'px'; t.style.top = (cy + Math.sin(a) * r + (e.classList.contains('corner') ? 0 : tk * 0.12)) + 'px';
           t.classList.toggle('out', !!(monoDsp && monoDsp.bankrupt[s]));
+          t.classList.toggle('jailed', !!(monoDsp && monoDsp.jail[s]) && +p === 10); t.classList.toggle('turn', !!(monoDsp && monoDsp.turn === s));
         });
       });
     }
@@ -2299,7 +2376,7 @@
         e.classList.toggle('mort', !!d.mort[i]);
         let ls = e.querySelector('.lease'); const on = !!(d.lease && d.lease[i]);
         if (on && !ls) { ls = document.createElement('span'); ls.className = 'lease'; ls.textContent = '🌾'; e.appendChild(ls); } else if (!on && ls) ls.remove();
-        if (ls) ls.title = 'On borga to ' + pname(g, d.lease[i].to);
+        if (ls) ls.title = 'Leased to ' + pname(g, d.lease[i].to);
         const band = e.querySelector('.band'), h = d.houses[i] || 0;
         if (band) { const want = h === 5 ? 'H' : String(h); if (band.dataset.h !== want) { band.dataset.h = want; band.innerHTML = h === 5 ? '<i class="hotel"></i>' : '<i></i>'.repeat(h); } }
         if (o === undefined) { own.classList.add('hidden'); continue; }
@@ -2351,7 +2428,7 @@
       const tx = document.createElement('span'); const who = pname(g, seat); let t = '', dots = false;
       if (g.status !== 'ACTIVE') t = g.result || 'Match finished';
       else if (animating) { t = (seat === me ? 'You are' : who + ' is') + ' playing'; dots = true; }
-      else if (myTurn) t = st.phase === 'roll' ? (st.jail[me] ? 'You are in Jail. Roll for a double or pay ৳50 lakh.' : 'Your turn. Roll the dice!') : st.phase === 'buy' ? 'Buy ' + monoInfo.board[st.pending.idx].n + ' for ' + monoTk(st.pending.price) + '? (you have ' + monoTk(st.cash[me]) + ')' : (st.again ? 'Double! Roll again.' : 'Done. Manage your places below, or end your turn.');
+      else if (myTurn) t = st.phase === 'roll' ? (st.jail[me] ? '🔒 You are in Jail (try ' + ((st.tries[me] || 0) + 1) + ' of 3). Roll a double to get out, or pay ' + monoTk(monoInfo.fine) + '.' : 'Your turn. Roll the dice!') : st.phase === 'buy' ? 'Buy ' + monoInfo.board[st.pending.idx].n + ' for ' + monoTk(st.pending.price) + '? (you have ' + monoTk(st.cash[me]) + ')' : (st.again ? 'Double! Roll again.' : 'Done. Manage your places below, or end your turn.');
       else { t = who + (st.phase === 'roll' ? ' is rolling' : st.phase === 'buy' ? ' is deciding whether to buy' : ' is finishing the turn'); dots = true; }
       tx.textContent = t; if (dots) tx.className = 'dots'; msg.appendChild(tx); dock.appendChild(msg);
       const bx = document.createElement('div'); bx.className = 'dk-btns';
@@ -2362,7 +2439,7 @@
       if (st.phase === 'roll') {
         add('🎲 Roll dice', () => { if (busy) return; diceStart(); monoDo('roll').then(r => { if (!r || !r.ok) diceStop(game.state.dice); }); }, 'btn-primary big glow');
         if (st.jail[me] && st.jfree && st.jfree[me]) add('🎫 Use Jail card', () => monoDo('jailcard'));
-        if (st.jail[me] && st.cash[me] >= 50) add('Pay ৳50 lakh and leave', () => monoDo('jailpay'));
+        if (st.jail[me] && st.cash[me] >= monoInfo.fine) add('Pay ' + monoTk(monoInfo.fine) + ' and leave', () => monoDo('jailpay'));
       } else if (st.phase === 'buy') { add('Buy for ' + monoTk(st.pending.price), () => { sfx.cheer(); monoDo('buy'); }, 'btn-primary big glow'); add("Don't buy", () => monoDo('skip')); }
       else if (st.phase === 'end') add(st.again ? '🎲 Roll again' : 'End turn ▶', () => monoDo('end'), 'btn-primary big glow');
       if (st.phase === 'buy' && st.cash[me] < st.pending.price) tx.textContent += ' The bank lends you the rest.';
@@ -2401,8 +2478,8 @@
     function monoPlaceName(i) { return monoInfo.board[i].n; }
     function monoSw(i) { const q = monoInfo.board[i]; return '<span class="sw" style="background:' + (q.t === 'prop' ? monoInfo.groups[q.g].color : '#9aa7a0') + '"></span>'; }
     function monoLoanLimit(st, seat) {
-      let v = 500; Object.keys(st.owner).forEach(k => { if (st.owner[k] === seat && !st.mort[k]) v += monoInfo.board[k].p / 2; });
-      return Math.min(10000, Math.floor(v / 50) * 50);
+      let v = 500 * (monoInfo.x || 1); Object.keys(st.owner).forEach(k => { if (st.owner[k] === seat && !st.mort[k]) v += monoInfo.board[k].p / 2; });
+      return Math.min(5000 * (monoInfo.x || 1), Math.floor(v / 50) * 50);
     }
     async function monoDealCall(action, arg) {
       if (busy || !game) return null; busy = true; let r = null;
@@ -2413,7 +2490,7 @@
     }
     function monoOfferText(g, o, me) {
       const who = s => (s === me ? 'you' : pname(g, s)), list = l => l.length ? l.map(i => esc(monoPlaceName(i))).join(', ') : 'no place';
-      if (o.kind === 'borga') return '🌾 <b>' + esc(cap(who(o.from))) + '</b> ' + (o.from === me ? 'offer ' : 'offers ') + '<b>' + esc(monoPlaceName(o.idx)) + '</b> on borga to <b>' + esc(who(o.to)) + '</b> for ' + o.rounds + ' rounds: advance <b>' + monoTk(o.adv) + '</b>, then the rent is shared half and half.';
+      if (o.kind === 'borga') return '🌾 <b>' + esc(cap(who(o.from))) + '</b> ' + (o.from === me ? 'offer ' : 'offers ') + '<b>' + esc(monoPlaceName(o.idx)) + '</b> on lease to <b>' + esc(who(o.to)) + '</b> for ' + o.rounds + ' rounds: advance <b>' + monoTk(o.adv) + '</b>, then the rent is shared half and half.';
       const gets = o.to === me ? 'You get' : esc(cap(who(o.to))) + ' gets', gives = o.to === me ? 'you give' : esc(who(o.to)) + ' gives';
       return '🤝 <b>' + esc(cap(who(o.from))) + '</b> ' + (o.from === me ? 'offer a trade' : 'offers a trade') + ' to <b>' + esc(who(o.to)) + '</b>.<br>' + gets + ': ' + list(o.give) + (o.cash > 0 ? ' + <b>' + monoTk(o.cash) + '</b> cash' : '') + '<br>' + cap(gives) + ': ' + list(o.get) + (o.cash < 0 ? ' + <b>' + monoTk(-o.cash) + '</b> cash' : '');
     }
@@ -2430,8 +2507,8 @@
       bank.innerHTML += ' You can borrow <b>' + monoTk(room) + '</b> more.';
       const row = document.createElement('div'); row.className = 'row'; bank.appendChild(row);
       const btn = (t, fn, ok, cls) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + (cls || ''); b.textContent = t; b.disabled = !ok || monoPlaying; b.onclick = fn; return b; };
-      [100, 500, 1000].filter(v => v < room).concat(room ? [room] : []).forEach(v => row.appendChild(btn('Borrow ' + monoTk(v), () => monoDealCall('loan', v), true)));
-      if (owe) { const can = Math.min(owe, st.cash[me]); [100, 500].filter(v => v < can).concat(can ? [can] : []).forEach(v => row.appendChild(btn('Pay back ' + monoTk(v) + (v === owe ? ' (all)' : ''), () => monoDealCall('repay', v), true))); }
+      [500, 1000, 2500].filter(v => v < room).concat(room ? [room] : []).forEach(v => row.appendChild(btn('Borrow ' + monoTk(v), () => monoDealCall('loan', v), true)));
+      if (owe) { const can = Math.min(owe, st.cash[me]); [500, 1000].filter(v => v < can).concat(can ? [can] : []).forEach(v => row.appendChild(btn('Pay back ' + monoTk(v) + (v === owe ? ' (all)' : ''), () => monoDealCall('repay', v), true))); }
       // open offers
       const offers = box.querySelector('.offers'); offers.innerHTML = '';
       (st.offers || []).filter(o => o.to === me || o.from === me).forEach(o => {
@@ -2446,7 +2523,7 @@
       const others = g.players.map((p, i) => i).filter(i => i !== me && !st.bankrupt[i]);
       const starts = box.querySelector('.starts'); starts.innerHTML = '';
       starts.appendChild(btn('🤝 Trade', () => { monoForm = { kind: 'trade', gid: g.id }; monoDealForm(g, true); }, others.length));
-      starts.appendChild(btn('🌾 Give on borga', () => { monoForm = { kind: 'borga', gid: g.id }; monoDealForm(g, true); }, others.length && Object.keys(st.owner).some(k => st.owner[k] === me && !st.mort[k] && monoTradable(st, me, Number(k)))));
+      starts.appendChild(btn('🌾 Lease out', () => { monoForm = { kind: 'borga', gid: g.id }; monoDealForm(g, true); }, others.length && Object.keys(st.owner).some(k => st.owner[k] === me && !st.mort[k] && monoTradable(st, me, Number(k)))));
       monoDealForm(g, false);
     }
     /** The trade / borga form. It is drawn when opened, and kept (with what you picked) while the board updates. */
@@ -2458,13 +2535,13 @@
       const opt = (v, t, sel) => '<option value="' + v + '"' + (sel ? ' selected' : '') + '>' + esc(t) + '</option>';
       const to = monoForm.to != null && others.indexOf(monoForm.to) !== -1 ? monoForm.to : others[0]; monoForm.to = to;
       let h = '<div class="form">';
-      h += '<div class="row"><b>' + (monoForm.kind === 'trade' ? '🤝 New trade with' : '🌾 Give on borga to') + '</b> <select data-k="to">' + others.map(i => opt(i, pname(g, i), i === to)).join('') + '</select></div>';
+      h += '<div class="row"><b>' + (monoForm.kind === 'trade' ? '🤝 New trade with' : '🌾 Lease a place to') + '</b> <select data-k="to">' + others.map(i => opt(i, pname(g, i), i === to)).join('') + '</select></div>';
       if (monoForm.kind === 'trade') {
         const mine = Object.keys(st.owner).map(Number).filter(i => st.owner[i] === me).sort((a, b) => a - b), theirs = Object.keys(st.owner).map(Number).filter(i => st.owner[i] === to).sort((a, b) => a - b);
         const ck = (i, side) => '<label class="ck"><input type="checkbox" data-side="' + side + '" value="' + i + '"' + (monoTradable(st, side === 'give' ? me : to, i) ? '' : ' disabled') + '>' + monoSw(i) + esc(monoPlaceName(i)) + (st.mort[i] ? ' (M)' : '') + '</label>';
         h += '<div class="cols"><div><b>You give</b>' + (mine.map(i => ck(i, 'give')).join('') || '<div class="hint">No places</div>') + '</div><div><b>You get</b>' + (theirs.map(i => ck(i, 'get')).join('') || '<div class="hint">No places</div>') + '</div></div>';
         h += '<div class="row">Cash: <select data-k="dir">' + opt('pay', 'I add', true) + opt('ask', 'I ask for') + '</select><input type="number" data-k="cash" min="0" step="10" value="0" style="width:90px"> lakh</div>';
-        h += '<div class="hint">Places with buildings on their colour, or on borga, cannot be traded.</div>';
+        h += '<div class="hint">Places with buildings on their colour, or on lease, cannot be traded.</div>';
       } else {
         const mine = Object.keys(st.owner).map(Number).filter(i => st.owner[i] === me && !st.mort[i] && monoTradable(st, me, i)).sort((a, b) => a - b);
         h += '<div class="row">Place <select data-k="idx">' + mine.map(i => opt(i, monoPlaceName(i))).join('') + '</select></div>';
@@ -2483,7 +2560,7 @@
           o = { kind: 'trade', to: monoForm.to, give: pick('give'), get: pick('get'), cash: q('dir').value === 'ask' ? -c : c };
           if (!o.give.length && !o.get.length) { setMessage('Pick at least one place to trade.'); return; }
         } else {
-          if (!q('idx').value) { setMessage('You have no place to give on borga.'); return; }
+          if (!q('idx').value) { setMessage('You have no place you can lease out.'); return; }
           o = { kind: 'borga', to: monoForm.to, idx: Number(q('idx').value), rounds: Number(q('rounds').value), adv: Math.max(0, Math.round(Number(q('adv').value) || 0)) };
         }
         const r = await monoDealCall('offer', JSON.stringify(o));
@@ -2523,39 +2600,57 @@
       setTimeout(() => passed.forEach(x => x.classList.remove('trail')), 500);
     }
     function monoLand(i) { const e = $('msq' + i); if (!e) return; e.classList.remove('land'); void e.offsetWidth; e.classList.add('land'); setTimeout(() => e.classList.remove('land'), 1200); }
+    /** Playful marks on the board: a rubber stamp on a square, an emoji bubble over a token. */
+    function monoStamp(idx, text, color) {
+      const sq = $('msq' + idx), stage = $('monoStage'); if (!sq || !stage || prefersReducedMotion()) return;
+      const el = document.createElement('div'); el.className = 'mstamp'; el.textContent = text; if (color) el.style.setProperty('--c', color);
+      el.style.left = (sq.offsetLeft + sq.offsetWidth / 2 + 5) + 'px'; el.style.top = (sq.offsetTop + sq.offsetHeight / 2 + 5) + 'px';
+      stage.appendChild(el); setTimeout(() => el.remove(), 1600);
+    }
+    function monoBubble(seat, emoji) {
+      const t = $('tkn' + seat), stage = $('monoStage'); if (!t || !stage || prefersReducedMotion()) return;
+      const el = document.createElement('div'); el.className = 'mbubble'; el.textContent = emoji;
+      el.style.left = (parseFloat(t.style.left) + 5) + 'px'; el.style.top = (parseFloat(t.style.top) + 5 - t.offsetHeight / 2) + 'px';
+      stage.appendChild(el); setTimeout(() => el.remove(), 1700);
+    }
+    const MONO_PAY_FACES = ['💸', '😭', '🥲', '😵‍💫', '🫠'], MONO_GAIN_FACES = ['🤑', '💰', '😎', '🥳'];
+    const monoPick = a => a[Math.floor(Math.random() * a.length)];
     async function monoHandle(g, e, spd) {
       const me = mySeat(g), nm = i => (i === me ? 'You' : pname(g, i)), d = monoDsp;
-      if (e.t === 'turn') { d.turn = e.p; monoSetTurn(g, e.p); paintMonoPanels(g); paintMonoDock(g, true); if (e.p === me) { sfx.ding(); try { navigator.vibrate && navigator.vibrate(80); } catch (x) { /* ignore */ } } await sleep(300 * spd); }
+      if (e.t === 'turn') { d.turn = e.p; monoSetTurn(g, e.p); paintMonoPanels(g); placeTokens(); paintMonoDock(g, true); if (e.p === me) { sfx.ding(); try { navigator.vibrate && navigator.vibrate(80); } catch (x) { /* ignore */ } } await sleep(300 * spd); }
       else if (e.t === 'roll') {
         if (!monoRolling) { diceStart(); await sleep(750 * spd); } else await sleep(250 * spd);
         diceStop(e.d); monoSay(nm(e.p) + ' rolled ' + e.d[0] + ' + ' + e.d[1] + ' = ' + (e.d[0] + e.d[1]) + (e.dbl ? ' · Double!' : '')); await sleep(650 * spd);
       }
-      else if (e.t === 'move') { await monoHop(g, e.p, e.from, e.to, e.jump, spd); monoLand(e.to); sfx.land(); await sleep(250 * spd); }
+      else if (e.t === 'move') { if (!e.jump && d.jail[e.p]) { d.jail[e.p] = false; paintMonoPanels(g); monoBubble(e.p, '🏃'); } await monoHop(g, e.p, e.from, e.to, e.jump, spd); monoLand(e.to); sfx.land(); await sleep(250 * spd); }
       else if (e.t === 'go' || e.t === 'gain') {
         d.cash[e.p] += e.v; if (e.why === 'loan' && d.loan) d.loan[e.p] = (d.loan[e.p] || 0) + e.v; floatCash(e.p, e.v); paintMonoPanels(g); sfx.coin();
-        if (e.t === 'go') monoSay(nm(e.p) + (e.v > 200 ? ' landed on START: +' : ' passed START: +') + monoTk(e.v), 'good');
-        else if (e.why === 'loan') monoSay('🏦 ' + nm(e.p) + (e.p === me ? ' borrow ' : ' borrows ') + monoTk(e.v) + ' from the bank');
-        else if (e.why === 'pot') { monoSay('☕ ' + nm(e.p) + (e.p === me ? ' win' : ' wins') + ' the Tea Break jackpot: +' + monoTk(e.v) + '!', 'good'); sfx.cheer(); }
+        if (e.t === 'go') { monoSay(nm(e.p) + (e.v > monoInfo.go ? ' landed on START: +' : ' passed START: +') + monoTk(e.v), 'good'); monoBubble(e.p, e.v > monoInfo.go ? '🤩' : '💰'); }
+        else if (e.why === 'loan') { monoBubble(e.p, '🏦'); } if (e.why === 'loan') monoSay('🏦 ' + nm(e.p) + (e.p === me ? ' borrow ' : ' borrows ') + monoTk(e.v) + ' from the bank');
+        else if (e.why === 'pot') { monoSay('☕ ' + nm(e.p) + (e.p === me ? ' win' : ' wins') + ' the Tea Break jackpot: +' + monoTk(e.v) + '!', 'good'); sfx.cheer(); monoBubble(e.p, '🤑'); monoStamp(20, 'JACKPOT!', '#ff9f1c'); emojiShower(22, ['💰', '🪙', '💵', '☕', '✨']); }
+        else if (e.t === 'gain') monoBubble(e.p, monoPick(MONO_GAIN_FACES));
         await sleep((e.t === 'gain' && e.why ? 900 : 550) * spd);
       }
       else if (e.t === 'deal') {
         if (e.kind === 'trade') { (e.give || []).forEach(i => { d.owner[i] = e.to; }); (e.get || []).forEach(i => { d.owner[i] = e.from; }); if (e.cash) { d.cash[e.from] -= e.cash; d.cash[e.to] += e.cash; floatCash(e.from, -e.cash); floatCash(e.to, e.cash); } }
         else { d.cash[e.to] -= e.adv; d.cash[e.from] += e.adv; if (d.lease) d.lease[e.idx] = { to: e.to, from: e.from, until: 0 }; if (e.adv) { floatCash(e.to, -e.adv); floatCash(e.from, e.adv); } }
-        paintMonoSquares(g); paintMonoPanels(g); (e.kind === 'trade' ? (e.give || []).concat(e.get || []) : [e.idx]).forEach(monoLand); sfx.cheer();
-        monoSay(e.kind === 'trade' ? '🤝 Trade done: ' + nm(e.from) + ' & ' + nm(e.to) : '🌾 ' + monoInfo.board[e.idx].n + ' on borga to ' + nm(e.to), 'good'); await sleep(1300 * spd);
+        paintMonoSquares(g); paintMonoPanels(g); (e.kind === 'trade' ? (e.give || []).concat(e.get || []) : [e.idx]).forEach(i => { monoLand(i); monoStamp(i, e.kind === 'trade' ? 'TRADED 🤝' : 'LEASED 🌾', e.kind === 'trade' ? '#7c5cff' : '#2bb673'); }); monoBubble(e.from, '🤝'); monoBubble(e.to, '🤝'); sfx.cheer();
+        monoSay(e.kind === 'trade' ? '🤝 Trade done: ' + nm(e.from) + ' & ' + nm(e.to) : '🌾 ' + monoInfo.board[e.idx].n + ' on lease to ' + nm(e.to), 'good'); await sleep(1300 * spd);
       }
       else if (e.t === 'pay') {
         d.cash[e.from] -= e.v; if (e.to >= 0) d.cash[e.to] += e.v; floatCash(e.from, -e.v); if (e.to >= 0) floatCash(e.to, e.v); paintMonoPanels(g);
         if (e.why === 'loan' && d.loan) d.loan[e.from] = Math.max(0, (d.loan[e.from] || 0) - e.v);
+        if (e.why === 'jail') { d.jail[e.from] = false; placeTokens(); }
         const v = monoTk(e.v), verb = e.why === 'rent' ? ' pay ' + v + ' rent to ' + (e.to === me ? 'you' : pname(g, e.to)) : e.why === 'tax' ? ' pay ' + v + ' tax' : e.why === 'jail' ? ' pay ' + v + ' to leave Jail' : e.why === 'loan' ? ' pay back ' + v + ' to the bank' : e.why === 'interest' ? ' pay ' + v + ' loan interest' : ' pay ' + v;
         monoSay((e.from === me ? 'You' : pname(g, e.from)) + verb.replace(/^ pay/, e.from === me ? ' pay' : ' pays'), e.from === me ? 'bad' : (e.to === me ? 'good' : ''));
+        monoBubble(e.from, e.why === 'rent' ? monoPick(MONO_PAY_FACES) : e.why === 'tax' ? '🧾' : e.why === 'interest' ? '📉' : '💸'); if (e.to >= 0) monoBubble(e.to, monoPick(MONO_GAIN_FACES));
         if (e.from === me) sfx.lose(); else sfx.coin(); await sleep(950 * spd);
       }
-      else if (e.t === 'buy') { d.owner[e.idx] = e.p; d.cash[e.p] -= e.v; paintMonoSquares(g); paintMonoPanels(g); floatCash(e.p, -e.v); monoLand(e.idx); if (e.p === me) sfx.cheer(); else sfx.land(); monoSay(nm(e.p) + (e.p === me ? ' bought ' : ' bought ') + monoInfo.board[e.idx].n + '!', 'good'); await sleep(900 * spd); }
-      else if (e.t === 'build') { d.houses[e.idx] = (d.houses[e.idx] || 0) + 1; d.cash[e.p] -= e.v; paintMonoSquares(g); paintMonoPanels(g); floatCash(e.p, -e.v); monoLand(e.idx); sfx.land(); monoSay(nm(e.p) + ' built on ' + monoInfo.board[e.idx].n, 'good'); await sleep(700 * spd); }
-      else if (e.t === 'card') { monoSay('🎁 ' + e.x, 'card'); sfx.ding(); await sleep(1700 * spd); }
-      else if (e.t === 'jail') { d.jail[e.p] = true; paintMonoPanels(g); monoSay(nm(e.p) + (e.p === me ? ' go to Jail! 👮' : ' goes to Jail! 👮'), 'bad'); const sg = $('monoStage'); sg.classList.remove('shake'); void sg.offsetWidth; sg.classList.add('shake'); sfx.kick(); await sleep(1000 * spd); }
-      else if (e.t === 'bust') { d.bankrupt[e.p] = true; paintMonoPanels(g); placeTokens(); monoSay(nm(e.p) + (e.p === me ? ' are bankrupt!' : ' is bankrupt!'), 'bad'); sfx.lose(); await sleep(1300 * spd); }
+      else if (e.t === 'buy') { d.owner[e.idx] = e.p; d.cash[e.p] -= e.v; paintMonoSquares(g); paintMonoPanels(g); floatCash(e.p, -e.v); monoLand(e.idx); monoStamp(e.idx, 'SOLD!', MONO_COLS[e.p]); monoBubble(e.p, '😎'); if (e.p === me) { sfx.cheer(); confettiBurst && confettiBurst(30); } else sfx.land(); monoSay(nm(e.p) + (e.p === me ? ' bought ' : ' bought ') + monoInfo.board[e.idx].n + '!', 'good'); await sleep(900 * spd); }
+      else if (e.t === 'build') { d.houses[e.idx] = (d.houses[e.idx] || 0) + 1; d.cash[e.p] -= e.v; paintMonoSquares(g); paintMonoPanels(g); floatCash(e.p, -e.v); monoLand(e.idx); monoBubble(e.p, (d.houses[e.idx] || 0) >= 5 ? '🏨' : '🏠'); sfx.land(); monoSay(nm(e.p) + ' built on ' + monoInfo.board[e.idx].n, 'good'); await sleep(700 * spd); }
+      else if (e.t === 'card') { monoSay('🎁 ' + e.x, 'card'); monoBubble(e.p, /Collect|gift|win|error/.test(e.x) ? '🎉' : /Pay|fine|bill|fees/.test(e.x) ? '🙈' : /Jail/.test(e.x) ? '😬' : '🃏'); sfx.ding(); await sleep(1700 * spd); }
+      else if (e.t === 'jail') { d.jail[e.p] = true; paintMonoPanels(g); placeTokens(); monoBubble(e.p, '😱'); monoStamp(10, 'LOCKED 🔒', '#ff5c7a'); monoSay(nm(e.p) + (e.p === me ? ' go to Jail! 👮' : ' goes to Jail! 👮'), 'bad'); const sg = $('monoStage'); sg.classList.remove('shake'); void sg.offsetWidth; sg.classList.add('shake'); sfx.kick(); await sleep(1000 * spd); }
+      else if (e.t === 'bust') { d.bankrupt[e.p] = true; paintMonoPanels(g); monoBubble(e.p, '💀'); placeTokens(); monoSay(nm(e.p) + (e.p === me ? ' are bankrupt!' : ' is bankrupt!'), 'bad'); sfx.lose(); await sleep(1300 * spd); }
     }
     async function monoPlay() {
       if (monoPlaying) return; monoPlaying = true; fxBusy = true;

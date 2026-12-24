@@ -78,17 +78,17 @@ for(let n=0;n<40;n++){
 }
 console.log('Business robot games ok:',finished);
 // rent / build / bankrupt unit checks
-{const st=ctx.monoInit_(2,'CLASSIC');st.owner[1]=0;st.owner[3]=0;assert.strictEqual(ctx.monoRent_(st,1,[1,1]),4,'double base rent with set');
+{const st=ctx.monoInit_(2,'CLASSIC');st.owner[1]=0;st.owner[3]=0;assert.strictEqual(ctx.monoRent_(st,1,[1,1]),4*ctx.monoBoardInfo().x,'double base rent with set');
  st.turn=0;st.phase='end';ctx.monoBuild_(st,0,1);assert.strictEqual(st.houses[1],1);assert.throws(()=>ctx.monoBuild_(st,0,1),/evenly|cannot/);
- ctx.monoBuild_(st,0,3);assert.strictEqual(ctx.monoRent_(st,1,[1,1]),10);
- st.owner[5]=1;st.owner[15]=1;assert.strictEqual(ctx.monoRent_(st,5,[1,1]),50);
- st.cash[0]=10;const bk=ctx.monoPay_(st,0,1,5000);assert(bk&&st.bankrupt[0]);assert.strictEqual(st.owner[1],1,'assets to creditor');}
+ ctx.monoBuild_(st,0,3);assert.strictEqual(ctx.monoRent_(st,1,[1,1]),10*ctx.monoBoardInfo().x);
+ st.owner[5]=1;st.owner[15]=1;assert.strictEqual(ctx.monoRent_(st,5,[1,1]),50*ctx.monoBoardInfo().x);
+ st.cash[0]=10;const bk=ctx.monoPay_(st,0,1,500000);assert(bk&&st.bankrupt[0]);assert.strictEqual(st.owner[1],1,'assets to creditor');}
 // Business via API
 const rm=A.createRoom('a@x.com',{type:'mono',mode:'CLASSIC',playerCount:3,slots:[{bot:true},{bot:true}]});
 let mg=A.getGame(rm.id,0,0,'a@x.com');assert.strictEqual(mg.status,'ACTIVE');
 let k=0;while(mg.status==='ACTIVE'&&k++<6000){const st=mg.state;let o;
   if(mg.players[st.turn].bot)o=A.monoBot('a@x.com',rm.id,mg.revision);
-  else{const seat=st.turn;const p=st.phase;o=A.monoAct('a@x.com',rm.id,p==='roll'?'roll':p==='buy'?(st.cash[seat]>600?'buy':'skip'):'end',0,mg.revision);}
+  else{const seat=st.turn;const p=st.phase;o=A.monoAct('a@x.com',rm.id,p==='roll'?'roll':p==='buy'?(st.cash[seat]>3600?'buy':'skip'):'end',0,mg.revision);}
   assert(o.ok,JSON.stringify(o).slice(0,150));mg=o.game;}
 console.log('Business API game:',mg.status,mg.result,'steps',k);
 console.log('ALL GAME TESTS PASS');
