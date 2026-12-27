@@ -495,7 +495,8 @@
       else if (S.ctrl === 'buttons') mid = '<div class="rt-arrows"><button type="button" data-k="left" aria-label="Steer left">◀</button><button type="button" data-k="right" aria-label="Steer right">▶</button></div>';
       else mid = '<button type="button" class="rt-mini" id="raceZero" aria-label="Set straight">' + WHEEL_SVG + '<small>tilt · tap = straight</small></button>';
       d.className = 'race-touch ctl-' + S.ctrl;
-      d.innerHTML = pedal('brake', 'BRAKE') + '<div class="rt-mid">' + mid + '<button type="button" class="rt-boost" data-k="boost" aria-label="e-Boost">⚡ BOOST</button></div>' + pedal('gas', 'GAS');
+      // steering far left, brake in the middle, gas far right
+      d.innerHTML = '<div class="rt-steer">' + mid + '</div><div class="rt-mid"><button type="button" class="rt-boost" data-k="boost" aria-label="e-Boost">⚡ BOOST</button>' + pedal('brake', 'BRAKE') + '</div>' + pedal('gas', 'GAS');
       d.querySelectorAll('[data-k]').forEach(el => {
         const k = el.dataset.k, isPedal = el.classList.contains('rt-pedal');
         const amt = e => { if (!isPedal) return 1; const r = el.getBoundingClientRect(); return clamp(0.45 + 0.75 * (e.clientY - r.top) / r.height, 0.45, 1); };
@@ -537,16 +538,32 @@
     const togglePause = () => { if (!S.st || S.st.phase === 'over') return; S.paused = !S.paused; q('#racePause').textContent = S.paused ? '▶' : '⏸'; };
     q('#racePause').onclick = togglePause;
     q('#raceMute').onclick = () => { if (!S.audio) return; S.audio.mute(!S.audio.muted); q('#raceMute').textContent = S.audio.muted ? '🔇' : '🔊'; };
-    q('#raceFull').onclick = () => { const el = q('#raceStageBox'); try { if (doc.fullscreenElement) doc.exitFullscreen(); else if (el.requestFullscreen) Promise.resolve(el.requestFullscreen()).then(() => { try { const o = root.screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); } catch (x) { /* fine */ } S.tiltZero = null; }).catch(() => {}); } catch (e) { /* not allowed */ } };
+    // full screen: the stage always covers the whole screen itself (iPhone Safari has no full screen for pages),
+    // and where the browser allows it, real full screen hides its bars too
+    const nativeFs = () => doc.fullscreenElement || doc.webkitFullscreenElement;
+    function setFull(on) {
+      const box = q('#raceStageBox'), de = doc.documentElement; if (!box) return;
+      box.classList.toggle('race-full', on); de.classList.toggle('race-lock', on); q('#raceFull').textContent = on ? '✕' : '⛶';
+      try {
+        if (on && !nativeFs()) { const req = de.requestFullscreen || de.webkitRequestFullscreen; if (req) Promise.resolve(req.call(de)).then(() => { try { const o = root.screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); } catch (x) { /* fine */ } }).catch(() => {}); }
+        if (!on && nativeFs()) { const ex = doc.exitFullscreen || doc.webkitExitFullscreen; if (ex) Promise.resolve(ex.call(doc)).catch(() => {}); }
+      } catch (e) { /* not allowed: the covering stage is enough */ }
+      S.tiltZero = null; resize(); setTimeout(resize, 300);
+    }
+    q('#raceFull').onclick = () => setFull(!q('#raceStageBox').classList.contains('race-full'));
+    const onFs = () => { if (!nativeFs() && S.wasNative) setFull(false); S.wasNative = !!nativeFs(); resize(); };
+    doc.addEventListener('fullscreenchange', onFs); doc.addEventListener('webkitfullscreenchange', onFs);
+    S.cleanup.push(() => { doc.removeEventListener('fullscreenchange', onFs); doc.removeEventListener('webkitfullscreenchange', onFs); if (q('#raceStageBox') && q('#raceStageBox').classList.contains('race-full')) setFull(false); doc.documentElement.classList.remove('race-lock'); });
     const onVis = () => { if (doc.hidden && S.st && S.st.phase !== 'over' && !S.paused) togglePause(); };
     doc.addEventListener('visibilitychange', onVis); S.cleanup.push(() => doc.removeEventListener('visibilitychange', onVis));
-    const onResize = () => resize(); root.addEventListener('resize', onResize); doc.addEventListener('fullscreenchange', onResize);
-    S.cleanup.push(() => { root.removeEventListener('resize', onResize); doc.removeEventListener('fullscreenchange', onResize); });
+    const onResize = () => resize(); root.addEventListener('resize', onResize); root.addEventListener('orientationchange', onResize);
+    S.cleanup.push(() => { root.removeEventListener('resize', onResize); root.removeEventListener('orientationchange', onResize); });
 
     function resize() {
       const cv = q('#raceCanvas'), box = q('#raceStageBox'); if (!cv || !box) return;
-      const full = doc.fullscreenElement === box, W = box.clientWidth || 360, deck = q('#raceTouch'), dh = deck && deck.offsetHeight ? deck.offsetHeight : 0;
-      const H = full ? root.innerHeight : Math.round(Math.min(W * (W < 620 ? 1.15 : 0.62), root.innerHeight * (W < 620 ? 0.62 : 0.8)));
+      const full = box.classList.contains('race-full'), W = box.clientWidth || 360, deck = q('#raceTouch'), dh = deck && deck.offsetHeight ? deck.offsetHeight : 0;
+      const vh = root.innerHeight, land = root.innerWidth > vh;
+      const H = full ? (land ? vh : vh - dh) : Math.round(Math.min(W * (W < 620 ? 1.15 : 0.62), root.innerHeight * (W < 620 ? 0.62 : 0.8)));
       const dpr = Math.min(2, root.devicePixelRatio || 1, Math.sqrt(1600000 / (W * H)));
       cv.style.height = H + 'px'; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); S.W = W; S.H = H; S.dpr = dpr; S.back = null; box.style.setProperty('--rh', H + 'px'); box.style.setProperty('--deck', dh + 'px');
     }

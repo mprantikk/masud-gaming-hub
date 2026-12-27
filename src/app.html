@@ -817,7 +817,9 @@
     .race-go { width: 100%; min-height: 56px; font-size: 19px; border-radius: 16px; background: linear-gradient(135deg, #5b7cfa, #8a63ff); box-shadow: 0 10px 26px #6a5cff44; }
     .race-keys { text-align: center; margin-top: 8px; }
     .race-stage { position: relative; border-radius: 20px; overflow: hidden; background: #1b1f33; box-shadow: 0 18px 40px #2f5bea26; touch-action: none; user-select: none; -webkit-user-select: none; }
-    .race-stage:fullscreen { border-radius: 0; }
+    .race-stage.race-full { position: fixed; inset: 0; z-index: 9000; height: 100vh; height: 100dvh; border-radius: 0; display: flex; flex-direction: column; }
+    .race-stage.race-full canvas { flex: 0 0 auto; }
+    html.race-lock, html.race-lock body { overflow: hidden; overscroll-behavior: none; }
     .race-stage canvas { display: block; width: 100%; }
     .race-bar { position: absolute; left: 50%; top: 44px; transform: translateX(-50%); display: flex; gap: 4px; }
     .race-bar .rb { width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 1px solid #ffffffaa; background: #ffffffb0; font-size: 14px; cursor: pointer; backdrop-filter: blur(6px); }
@@ -827,24 +829,29 @@
     .rp-face { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 7px; height: 100%; padding-top: 10px; border-radius: 16px 16px 22px 22px; background: linear-gradient(180deg, #e9edf4, #aab2c2); box-shadow: inset 0 -6px 0 #0002, 0 6px 0 #0005, 0 10px 18px #0005; transform-origin: 50% 100%; transform: rotateX(calc(var(--p, 0) * 32deg)); transition: transform .06s; }
     .rp-face b { font: 900 13px system-ui, sans-serif; letter-spacing: .5px; }
     .rp-face i { width: 64%; height: 7px; border-radius: 4px; background: #0000002a; box-shadow: inset 0 2px 0 #0002; }
-    .rt-gas .rp-face b { color: #12804f; } .rt-brake .rp-face b { color: #c0392b; } .rt-brake { flex-basis: 76px; height: 112px; align-self: flex-end; }
+    .rt-gas .rp-face b { color: #12804f; } .rt-brake .rp-face b { color: #c0392b; } .rt-brake { flex: 0 0 auto; width: 84px; height: 86px; }
     .rt-pedal.on .rp-face { box-shadow: inset 0 -2px 0 #0002, 0 1px 0 #0005, 0 3px 8px #0005; }
     .rt-gas.on .rp-face { background: linear-gradient(180deg, #e8fff3, #8fd9b4); } .rt-brake.on .rp-face { background: linear-gradient(180deg, #fff0ee, #f0a59c); }
-    .rt-mid { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 8px; }
+    .rt-steer { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; min-width: 104px; }
+    .rt-mid { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; }
     .rt-wheel { width: 104px; height: 104px; border-radius: 50%; cursor: grab; }
     .rt-wheel svg, .rt-mini svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 4px 6px #0006); }
     .rt-mini { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0; border: 0; background: none; color: #aab3d6; }
     .rt-mini svg { width: 70px; height: 70px; } .rt-mini small { font: 700 10px system-ui, sans-serif; }
     .rt-arrows { display: flex; gap: 8px; }
-    .rt-arrows button { width: 64px; height: 76px; border: 0; border-radius: 18px; font-size: 26px; color: #3b2f9a; background: #ffffffe0; box-shadow: 0 4px 0 #0003; }
+    .rt-arrows button { width: 58px; height: 84px; border: 0; border-radius: 18px; font-size: 26px; color: #3b2f9a; background: #ffffffe0; box-shadow: 0 4px 0 #0003; }
     .rt-arrows button.on { transform: translateY(3px) scale(.95); background: #fff; }
-    .race-touch .rt-boost { width: 100%; max-width: 150px; height: 40px; border: 0; border-radius: 14px; font: 900 14px system-ui, sans-serif; color: #fff; background: linear-gradient(135deg, #2fb8ff, #5b7cfa); box-shadow: 0 4px 0 #0004; }
+    .race-touch .rt-boost { width: 84px; height: 36px; border: 0; border-radius: 14px; font: 900 14px system-ui, sans-serif; color: #fff; background: linear-gradient(135deg, #2fb8ff, #5b7cfa); box-shadow: 0 4px 0 #0004; }
     .race-touch .rt-boost.on { transform: translateY(3px); box-shadow: 0 1px 0 #0004; }
-    .race-stage:fullscreen .race-touch { position: absolute; left: 0; right: 0; bottom: 0; background: none; pointer-events: none; }
-    .race-stage:fullscreen .race-touch > * { pointer-events: auto; } .race-stage:fullscreen .rt-mid { justify-content: flex-end; opacity: .9; }
+    .race-stage.race-full .race-touch { flex: 0 0 auto; margin-top: auto; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+    @media (orientation: landscape) {
+      .race-stage.race-full .race-touch { position: absolute; left: 0; right: 0; bottom: 0; background: none; pointer-events: none; padding: 10px max(14px, env(safe-area-inset-right)) 12px max(14px, env(safe-area-inset-left)); }
+      .race-stage.race-full .race-touch > * { pointer-events: auto; }
+      .race-stage.race-full .rt-steer { margin-right: auto; } .race-stage.race-full .rt-mid { opacity: .95; }
+    }
     @media (hover: none) { .race-touch { display: flex; } }
     @media (max-width: 620px) { .race-bar { top: auto; bottom: calc(var(--deck, 0px) + 10px); left: 8px; transform: none; flex-direction: column; } }
-    @media (max-width: 360px) { .rt-pedal { flex-basis: 70px; } .rt-wheel { width: 88px; height: 88px; } }
+    @media (max-width: 360px) { .rt-gas { flex-basis: 70px; } .rt-brake, .race-touch .rt-boost { width: 72px; } .rt-wheel { width: 88px; height: 88px; } .rt-steer { min-width: 88px; } .rt-arrows button { width: 50px; } }
     .race-over { position: absolute; inset: 0 0 auto 0; height: var(--rh, 100%); display: grid; place-items: center; background: #1b1f3366; backdrop-filter: blur(3px); padding: 12px; }
     .ro-card { width: min(100%, 420px); max-height: 100%; overflow: auto; padding: 18px; border-radius: 22px; background: #ffffffee; box-shadow: 0 20px 50px #0004; animation: mpop .5s cubic-bezier(.2, 1.6, .4, 1); }
     .ro-pos { font-size: 30px; font-weight: 900; text-align: center; color: #3b2f9a; } .ro-sub { text-align: center; color: var(--muted); font-size: 13px; margin-bottom: 8px; }
