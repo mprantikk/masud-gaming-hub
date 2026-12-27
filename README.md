@@ -6,7 +6,7 @@ A small multiplayer game portal for friends and family. It is one static web pag
 
 **Play:** https://mprantikk.github.io/masud-gaming-hub/
 
-**Games:** Ludo (Classic, Quick, 2v2 Team), Chess, Twenty-Nine (29), Monopoly-style Business and live Table Tennis (1 vs 1, 2 vs 2).
+**Games:** Ludo (Classic, Quick, 2v2 Team), Chess, Twenty-Nine (29), Monopoly-style Business, live Table Tennis (1 vs 1, 2 vs 2) and a Car Race (2 to 4 drivers plus robot cars).
 
 ## How it works
 
@@ -23,6 +23,7 @@ A small multiplayer game portal for friends and family. It is one static web pag
 - Chess with optional move hints (off by default) and a robot opponent
 - Twenty-Nine (4 players, 2v2) and Monopoly-style Business
 - Table Tennis, played live: 1 vs 1 or 2 vs 2 doubles, 1 game or best of 3 / 5, robots for empty seats (Easy, Medium or Hard). Each player sees the table from their own end; drag (or use the arrow keys) to move the paddle, tap to serve. How you move the paddle as you hit makes the shot: swipe towards the net for a topspin drive (a smash on a high ball), pull back for a chop with backspin, hold still to block, swipe sideways for sidespin; a ball on your left is played as a backhand. Spin bends the flight and the bounce, and spin you do not answer throws your return off (a chop you just block drops into the net). Serves take spin from the swipe too. Partners take turns in doubles. A player who stops moving for 8 seconds gets a robot until they move again
+- Car Race: drive a silver Toyota Axio Hybrid on Dhaka Expressway, Hatirjheel Night or Marine Drive Sunset; race friends over a link (2 to 4 drivers) or robot drivers, with tilt or touch steering, pedals, a horn and hybrid e-Boost
 - Optional "bet" note (just text, no money)
 - Match creator can let a robot play for a player who is not moving
 - Fast mode for shorter animations.
