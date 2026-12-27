@@ -272,6 +272,18 @@
   function makeAudio() {
     const AC = root.AudioContext || root.webkitAudioContext; if (!AC) return null;
     let ac; try { ac = new AC(); } catch (e) { return null; }
+    // iPhone / iPad: play even when the silent switch is on, and start the sound on the first tap that lets it
+    try { if (root.navigator && navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* older Safari */ }
+    let warmed = false;
+    const unlock = () => {
+      try {
+        if (ac.state !== 'running' && ac.state !== 'closed') ac.resume();
+        if (!warmed) { const b = ac.createBuffer(1, 1, 22050), src = ac.createBufferSource(); src.buffer = b; src.connect(ac.destination); src.start(0); warmed = true; }
+      } catch (e) { /* not yet */ }
+    };
+    const onVisible = () => { if (!doc.hidden) unlock(); };
+    const UNLOCK_ON = ['touchend', 'pointerup', 'click', 'keydown'];
+    UNLOCK_ON.forEach(t => doc.addEventListener(t, unlock, true)); doc.addEventListener('visibilitychange', onVisible);
     const master = ac.createGain(); master.gain.value = 0.9; master.connect(ac.destination);
     const eng = ac.createOscillator(), eng2 = ac.createOscillator(), lp = ac.createBiquadFilter(), eg = ac.createGain();
     eng.type = 'sawtooth'; eng2.type = 'square'; lp.type = 'lowpass'; lp.frequency.value = 700; eg.gain.value = 0;
@@ -289,7 +301,7 @@
     const A = {
       get muted() { return muted; },
       mute(m) { muted = m; store.set('race_mute', m ? '1' : '0'); set(master.gain, m ? 0 : 0.9); },
-      resume() { if (ac.state === 'suspended') ac.resume(); },
+      resume() { unlock(); },
       horn(on) { hg.gain.setTargetAtTime(on && !muted ? 0.11 : 0, ac.currentTime, 0.015); },
       update(P, on) {
         if (!on || muted) { set(eg.gain, 0); set(evg.gain, 0); set(ng.gain, 0); return; }
@@ -303,7 +315,7 @@
       beep(f, d, type) { if (muted) return; const o = ac.createOscillator(), g = ac.createGain(); o.type = type || 'square'; o.frequency.value = f; g.gain.setValueAtTime(0.08, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + d); o.connect(g); g.connect(master); o.start(); o.stop(ac.currentTime + d); },
       thump() { if (muted) return; const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(140, ac.currentTime); o.frequency.exponentialRampToValueAtTime(40, ac.currentTime + 0.25); g.gain.setValueAtTime(0.25, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.3); o.connect(g); g.connect(master); o.start(); o.stop(ac.currentTime + 0.32); },
       zap() { if (muted) return; [660, 990, 1320].forEach((f, i) => setTimeout(() => A.beep(f, 0.12, 'triangle'), i * 60)); },
-      close() { try { ac.close(); } catch (e) { /* closed */ } }
+      close() { UNLOCK_ON.forEach(t => doc.removeEventListener(t, unlock, true)); doc.removeEventListener('visibilitychange', onVisible); try { ac.close(); } catch (e) { /* closed */ } }
     };
     return A;
   }

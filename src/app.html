@@ -1640,7 +1640,8 @@
     // ================= sound =================
     const sfx = (() => {
       let ctx = null, muted = store.get('mgh_mute') === '1';
-      const ac = () => { if (muted) return null; try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); return ctx; } catch (e) { return null; } };
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* older Safari: the silent switch mutes the page */ }
+      const ac = () => { if (muted) return null; try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume(); return ctx; } catch (e) { return null; } };
       const tone = (f, d, type, vol, at, slide) => {
         const c = ac(); if (!c) return; const t = c.currentTime + (at || 0), o = c.createOscillator(), g = c.createGain();
         o.type = type || 'sine'; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + d);
