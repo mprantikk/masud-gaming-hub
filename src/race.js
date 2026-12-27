@@ -513,7 +513,7 @@
         let a0 = 0, w0 = 0;
         const ang = e => { const r = w.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI; };
         w.addEventListener('pointerdown', e => { e.preventDefault(); try { w.setPointerCapture(e.pointerId); } catch (x) { /* fine */ } S.wheelHold = true; a0 = ang(e); w0 = S.wheel; });
-        w.addEventListener('pointermove', e => { if (!S.wheelHold) return; let d = ang(e) - a0; if (d > 180) d -= 360; if (d < -180) d += 360; S.wheel = clamp(w0 + d / 110, -1, 1); });
+        w.addEventListener('pointermove', e => { if (!S.wheelHold) return; const r = w.getBoundingClientRect(), off = Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)); if (off < r.width * 0.12) { a0 = NaN; return; } if (a0 !== a0) { a0 = ang(e); w0 = S.wheel; return; } let d = ang(e) - a0; if (d > 180) d -= 360; if (d < -180) d += 360; S.wheel = clamp(w0 + d / 100, -1, 1); });
         const let_go = () => { S.wheelHold = false; };
         w.addEventListener('pointerup', let_go); w.addEventListener('pointercancel', let_go); w.addEventListener('lostpointercapture', let_go);
       }
