@@ -128,18 +128,22 @@
     if (st.phase === 'race' || st.phase === 'done') st.raceT += dt;
     // ---- your car ----
     const seg = segAt(tr, P.dist), pct = P.speed / MAX, playing = !P.fin;
-    const gas = playing && !!input.gas, brake = playing && !!input.brake;
+    // pedals are 0..1 (a key or a button is 1; a pedal pressed lower gives more)
+    const gasAmt = playing ? clamp(+input.gas || 0, 0, 1) : 1, brakeAmt = playing ? clamp(+input.brake || 0, 0, 1) : 0;
+    const gas = gasAmt > 0.05, brake = brakeAmt > 0.05;
     const boosting = playing && !!input.boost && P.batt > 0.02 && P.speed > MAX * 0.1;
-    const dx = dt * 2 * Math.min(1, pct + 0.05);
-    let steer = 0;
-    if (playing && input.left) steer -= 1; if (playing && input.right) steer += 1;
-    if (!playing) steer = clamp(-P.x * 2, -1, 1);   // after the finish it drives itself
-    P.x += steer * dx; P.steer += (steer - P.steer) * Math.min(1, dt * 10);
-    P.x -= dx * pct * seg.curve * CENTRIFUGAL;
+    // steering is analog (-1..1): tilt and the wheel give it directly, keys and buttons ramp it up and back, so it is smooth
+    let want = input.steer != null ? clamp(+input.steer || 0, -1, 1) : (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    if (!playing) want = clamp(-P.x * 2, -1, 1);   // after the finish it drives itself
+    const rate = input.steer != null ? 14 : Math.abs(want) < Math.abs(P.steer) || want * P.steer < 0 ? 6 : 3.4;
+    P.steer += clamp(want - P.steer, -rate * dt, rate * dt);
+    const dx = dt * 2.1 * (0.3 + 0.7 * Math.min(1, pct)) * Math.min(1, pct * 5);
+    P.x += P.steer * dx;
+    P.x -= dt * 2 * pct * pct * seg.curve * CENTRIFUGAL;
     const top = boosting ? MAX * BOOST : MAX;
-    if (gas || !playing || boosting) { if (P.speed < top) P.speed = Math.min(top, P.speed + ACCEL * (boosting ? 1.8 : 1) * dt * (P.speed > MAX * 0.7 && !boosting ? 0.7 : 1)); }
-    else if (brake) P.speed += BRAKE * dt; else P.speed += DECEL * dt;
-    if (brake && (gas || boosting)) P.speed += BRAKE * dt;
+    if (gas || !playing || boosting) { const k = boosting ? 1.8 : gasAmt; if (P.speed < top * (boosting ? 1 : 0.35 + 0.65 * gasAmt)) P.speed = Math.min(top, P.speed + ACCEL * k * dt * (P.speed > MAX * 0.7 && !boosting ? 0.7 : 1)); else if (!boosting) P.speed += DECEL * 0.5 * dt; }
+    else if (!brake) P.speed += DECEL * dt;
+    if (brake) P.speed += BRAKE * brakeAmt * dt;
     if (P.speed > top) P.speed -= (P.speed - top) * Math.min(1, dt * 1.6);
     P.off = Math.abs(P.x) > 1;
     if (P.off) {
@@ -425,13 +429,12 @@
 
   function open(rootEl, opts) {
     stop(); opts = opts || {};
-    const S = { root: rootEl, opts: opts, dead: false, raf: 0, cleanup: [], audio: null, st: null, keys: {}, touch: {}, autoGas: store.get('race_autogas') !== '0', track: store.get('race_track') || 'city', laps: +(store.get('race_laps') || 3), diff: store.get('race_diff') || 'normal', fx: [], msg: null, paused: false };
+    const S = { root: rootEl, opts: opts, dead: false, raf: 0, cleanup: [], audio: null, st: null, keys: {}, touch: {}, autoGas: store.get('race_autogas') === '1', ctrl: store.get('race_ctrl') || 'tilt', tilt: null, tiltZero: null, wheel: 0, wheelHold: false, track: store.get('race_track') || 'city', laps: +(store.get('race_laps') || 3), diff: store.get('race_diff') || 'normal', fx: [], msg: null, paused: false };
     cur = S;
     rootEl.innerHTML = '<div class="race-setup" id="raceSetup"></div><div class="race-stage hidden" id="raceStageBox"><canvas id="raceCanvas" aria-label="Car race: steer with the arrow keys or the buttons"></canvas>' +
       '<div class="race-bar"><button type="button" class="rb" id="racePause" aria-label="Pause">⏸</button><button type="button" class="rb" id="raceMute" aria-label="Sound"></button><button type="button" class="rb" id="raceFull" aria-label="Full screen">⛶</button></div>' +
       '<div class="race-over hidden" id="raceOver"></div>' +
-      '<div class="race-touch" id="raceTouch"><div class="rt-l"><button type="button" data-k="left" aria-label="Steer left">◀</button><button type="button" data-k="right" aria-label="Steer right">▶</button></div>' +
-      '<div class="rt-r"><button type="button" data-k="brake" class="rt-brake" aria-label="Brake">BRAKE</button><button type="button" data-k="boost" class="rt-boost" aria-label="e-Boost">⚡<br>BOOST</button><button type="button" data-k="gas" class="rt-gas" aria-label="Accelerate">GAS</button></div></div></div>';
+      '<div class="race-touch" id="raceTouch"></div></div>';
     const q = s => rootEl.querySelector(s);
     paintSetup();
 
@@ -443,14 +446,16 @@
       Object.keys(TRACKS).forEach(id => { const t = TRACKS[id], b = best(id); h += '<button type="button" class="race-track' + (S.track === id ? ' on' : '') + '" data-t="' + id + '"><span class="ti">' + t.icon + '</span><b>' + t.name + '</b><small>' + t.sub + '</small><small class="best">' + (b ? '🏆 best lap ' + fmt(b.lap) + (b.race ? ' · race ' + fmt(b.race) : '') : 'No record yet') + '</small></button>'; });
       h += '</div><div class="race-opts"><label>Laps <select id="raceLaps" class="field">' + [2, 3, 5].map(n => '<option value="' + n + '"' + (S.laps === n ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>';
       h += '<label>Robots <select id="raceDiff" class="field">' + [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']].map(([v, n]) => '<option value="' + v + '"' + (S.diff === v ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>';
-      h += '<label class="ck"><input type="checkbox" id="raceAuto"' + (S.autoGas ? ' checked' : '') + '> Auto gas (phones)</label></div>';
+      h += '<label>Steering (phone) <select id="raceCtrl" class="field">' + [['tilt', '📱 Tilt the phone'], ['wheel', '🎡 Steering wheel'], ['buttons', '◀ ▶ Buttons']].map(([v, n]) => '<option value="' + v + '"' + (S.ctrl === v ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>';
+      h += '<label class="ck"><input type="checkbox" id="raceAuto"' + (S.autoGas ? ' checked' : '') + '> Auto gas</label></div>';
       h += '<button type="button" class="btn btn-primary race-go" id="raceGo">🏁 Start race</button>';
-      h += '<p class="tiny race-keys">Keys: ← → steer · ↑ gas · ↓ brake · Space or Shift e-Boost · P pause. On a phone use the buttons on the screen.</p>';
+      h += '<p class="tiny race-keys">Computer: ← → steer · ↑ gas · ↓ brake · Space e-Boost · P pause.<br>Phone: tilt (or the wheel) to steer, press the pedals: the lower you press, the harder. Tap the small wheel to set "straight" again.</p>';
       box.innerHTML = h;
       box.querySelectorAll('.race-track').forEach(b => b.onclick = () => { S.track = b.dataset.t; store.set('race_track', S.track); box.querySelectorAll('.race-track').forEach(x => x.classList.toggle('on', x === b)); });
       q('#raceGo').onclick = () => {
-        S.laps = +q('#raceLaps').value; S.diff = q('#raceDiff').value; S.autoGas = q('#raceAuto').checked;
-        store.set('race_laps', S.laps); store.set('race_diff', S.diff); store.set('race_autogas', S.autoGas ? '1' : '0'); begin();
+        S.laps = +q('#raceLaps').value; S.diff = q('#raceDiff').value; S.autoGas = q('#raceAuto').checked; S.ctrl = q('#raceCtrl').value;
+        store.set('race_laps', S.laps); store.set('race_diff', S.diff); store.set('race_autogas', S.autoGas ? '1' : '0'); store.set('race_ctrl', S.ctrl);
+        if (S.ctrl === 'tilt' && isTouch()) { askTilt(); noTilt(); } begin();
       };
       const hc = q('#raceHeroCar'), hx = hc.getContext('2d'); hx.clearRect(0, 0, 300, 190);
       const sg = hx.createRadialGradient(150, 150, 10, 150, 150, 160); sg.addColorStop(0, '#ffffff'); sg.addColorStop(1, 'rgba(255,255,255,0)'); hx.fillStyle = sg; hx.fillRect(0, 0, 300, 190);
@@ -463,7 +468,7 @@
       S.th = THEMES[S.st.track.def.theme]; S.back = null; S.fx = []; S.msg = null; S.paused = false; S.lastT = 0; S.acc = 0; S.bgOff = 0; S.newBest = false;
       q('#raceSetup').classList.add('hidden'); q('#raceStageBox').classList.remove('hidden'); q('#raceOver').classList.add('hidden');
       q('#raceMute').textContent = S.audio && S.audio.muted ? '🔇' : '🔊';
-      q('.rt-gas').classList.toggle('hidden', S.autoGas && isTouch());
+      paintDeck(); S.tiltZero = null; S.wheel = 0;
       resize(); cancelAnimationFrame(S.raf); S.raf = requestAnimationFrame(frame);
       try { q('#raceStageBox').scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* old browser */ }
     }
@@ -480,16 +485,59 @@
     const kd = onKey(true), ku = onKey(false);
     root.addEventListener('keydown', kd); root.addEventListener('keyup', ku);
     S.cleanup.push(() => { root.removeEventListener('keydown', kd); root.removeEventListener('keyup', ku); });
-    rootEl.querySelectorAll('#raceTouch button').forEach(b => {
-      const k = b.dataset.k, on = e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* fine */ } S.touch[k] = true; b.classList.add('on'); if (S.audio) S.audio.resume(); };
-      const off = e => { e.preventDefault(); S.touch[k] = false; b.classList.remove('on'); };
-      b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
-      b.addEventListener('contextmenu', e => e.preventDefault());
-    });
+    // ---- the phone deck: brake pedal · steering · boost · gas pedal ----
+    const WHEEL_SVG = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="none" stroke="#2b2f45" stroke-width="11"/><circle cx="50" cy="50" r="44" fill="none" stroke="#4a5070" stroke-width="3" stroke-dasharray="6 5"/><path d="M8 52 Q50 40 92 52 L80 62 Q50 54 20 62Z" fill="#3a3f5c"/><path d="M50 56 L44 93 L56 93Z" fill="#3a3f5c"/><circle cx="50" cy="54" r="13" fill="#c9ced6" stroke="#2b2f45" stroke-width="3"/><text x="50" y="58" font-size="9" font-weight="900" text-anchor="middle" fill="#2b2f45">AXIO</text><rect x="47" y="4" width="6" height="9" rx="2" fill="#ff5a5f"/></svg>';
+    function paintDeck() {
+      const d = q('#raceTouch'); S.touch = {};
+      const pedal = (k, label) => '<div class="rt-pedal rt-' + k + '" data-k="' + k + '" role="button" aria-label="' + (k === 'gas' ? 'Gas pedal' : 'Brake pedal') + '"><span class="rp-face"><b>' + label + '</b><i></i><i></i><i></i><i></i></span></div>';
+      let mid = '';
+      if (S.ctrl === 'wheel') mid = '<div class="rt-wheel" id="raceWheel" aria-label="Steering wheel: drag to turn">' + WHEEL_SVG + '</div>';
+      else if (S.ctrl === 'buttons') mid = '<div class="rt-arrows"><button type="button" data-k="left" aria-label="Steer left">◀</button><button type="button" data-k="right" aria-label="Steer right">▶</button></div>';
+      else mid = '<button type="button" class="rt-mini" id="raceZero" aria-label="Set straight">' + WHEEL_SVG + '<small>tilt · tap = straight</small></button>';
+      d.className = 'race-touch ctl-' + S.ctrl;
+      d.innerHTML = pedal('brake', 'BRAKE') + '<div class="rt-mid">' + mid + '<button type="button" class="rt-boost" data-k="boost" aria-label="e-Boost">⚡ BOOST</button></div>' + pedal('gas', 'GAS');
+      d.querySelectorAll('[data-k]').forEach(el => {
+        const k = el.dataset.k, isPedal = el.classList.contains('rt-pedal');
+        const amt = e => { if (!isPedal) return 1; const r = el.getBoundingClientRect(); return clamp(0.45 + 0.75 * (e.clientY - r.top) / r.height, 0.45, 1); };
+        const set = v => { S.touch[k] = v; el.classList.toggle('on', !!v); if (isPedal) el.style.setProperty('--p', v || 0); };
+        const on = e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (x) { /* fine */ } set(amt(e)); if (S.audio) S.audio.resume(); };
+        const move = e => { if (S.touch[k]) set(amt(e)); };
+        const off = e => { e.preventDefault(); set(0); };
+        el.addEventListener('pointerdown', on); el.addEventListener('pointermove', move); el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('lostpointercapture', off);
+        el.addEventListener('contextmenu', e => e.preventDefault());
+      });
+      const z = q('#raceZero'); if (z) z.onclick = () => { S.tiltZero = S.tilt; say('📱 Straight set', 'orb', 700); };
+      const w = q('#raceWheel');
+      if (w) {
+        let a0 = 0, w0 = 0;
+        const ang = e => { const r = w.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI; };
+        w.addEventListener('pointerdown', e => { e.preventDefault(); try { w.setPointerCapture(e.pointerId); } catch (x) { /* fine */ } S.wheelHold = true; a0 = ang(e); w0 = S.wheel; });
+        w.addEventListener('pointermove', e => { if (!S.wheelHold) return; let d = ang(e) - a0; if (d > 180) d -= 360; if (d < -180) d += 360; S.wheel = clamp(w0 + d / 110, -1, 1); });
+        const let_go = () => { S.wheelHold = false; };
+        w.addEventListener('pointerup', let_go); w.addEventListener('pointercancel', let_go); w.addEventListener('lostpointercapture', let_go);
+      }
+    }
+    // tilt: the left-right lean of the phone, whichever way it is held
+    function askTilt() {
+      try { const D = root.DeviceOrientationEvent; if (D && typeof D.requestPermission === 'function') D.requestPermission().then(r => { if (r !== 'granted') noTilt(); }).catch(noTilt); } catch (e) { /* old phone */ }
+    }
+    function noTilt() { setTimeout(() => { if (S.dead || S.tilt != null || S.ctrl !== 'tilt') return; S.ctrl = 'wheel'; store.set('race_ctrl', 'wheel'); paintDeck(); say('No tilt sensor: use the wheel', 'final', 2000); }, 2000); }
+    const onTilt = e => {
+      if (e.beta == null && e.gamma == null) return;
+      const a = (root.screen && root.screen.orientation && root.screen.orientation.angle) || +root.orientation || 0;
+      S.tilt = a === 90 ? e.beta : (a === -90 || a === 270) ? -e.beta : a === 180 ? -e.gamma : e.gamma;
+      if (S.tiltZero == null) S.tiltZero = S.tilt;
+    };
+    root.addEventListener('deviceorientation', onTilt); S.cleanup.push(() => root.removeEventListener('deviceorientation', onTilt));
+    function tiltSteer() {
+      if (S.tilt == null) return null;
+      let d = S.tilt - (S.tiltZero || 0); if (Math.abs(d) < 2) return 0; d -= Math.sign(d) * 2;
+      const v = clamp(d / 20, -1, 1); return Math.sign(v) * Math.pow(Math.abs(v), 1.3);   // gentle near the centre, sharp at the ends
+    }
     const togglePause = () => { if (!S.st || S.st.phase === 'over') return; S.paused = !S.paused; q('#racePause').textContent = S.paused ? '▶' : '⏸'; };
     q('#racePause').onclick = togglePause;
     q('#raceMute').onclick = () => { if (!S.audio) return; S.audio.mute(!S.audio.muted); q('#raceMute').textContent = S.audio.muted ? '🔇' : '🔊'; };
-    q('#raceFull').onclick = () => { const el = q('#raceStageBox'); try { if (doc.fullscreenElement) doc.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen(); } catch (e) { /* not allowed */ } };
+    q('#raceFull').onclick = () => { const el = q('#raceStageBox'); try { if (doc.fullscreenElement) doc.exitFullscreen(); else if (el.requestFullscreen) Promise.resolve(el.requestFullscreen()).then(() => { try { const o = root.screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); } catch (x) { /* fine */ } S.tiltZero = null; }).catch(() => {}); } catch (e) { /* not allowed */ } };
     const onVis = () => { if (doc.hidden && S.st && S.st.phase !== 'over' && !S.paused) togglePause(); };
     doc.addEventListener('visibilitychange', onVis); S.cleanup.push(() => doc.removeEventListener('visibilitychange', onVis));
     const onResize = () => resize(); root.addEventListener('resize', onResize); doc.addEventListener('fullscreenchange', onResize);
@@ -498,7 +546,7 @@
     function resize() {
       const cv = q('#raceCanvas'), box = q('#raceStageBox'); if (!cv || !box) return;
       const full = doc.fullscreenElement === box, W = box.clientWidth || 360, deck = q('#raceTouch'), dh = deck && deck.offsetHeight ? deck.offsetHeight : 0;
-      const H = full ? root.innerHeight - dh : Math.round(Math.min(W * (W < 620 ? 1.15 : 0.62), root.innerHeight * (W < 620 ? 0.62 : 0.8)));
+      const H = full ? root.innerHeight : Math.round(Math.min(W * (W < 620 ? 1.15 : 0.62), root.innerHeight * (W < 620 ? 0.62 : 0.8)));
       const dpr = Math.min(2, root.devicePixelRatio || 1, Math.sqrt(1600000 / (W * H)));
       cv.style.height = H + 'px'; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); S.W = W; S.H = H; S.dpr = dpr; S.back = null; box.style.setProperty('--rh', H + 'px'); box.style.setProperty('--deck', dh + 'px');
     }
@@ -542,8 +590,12 @@
       if (S.dead) return; S.raf = requestAnimationFrame(frame);
       const st = S.st; if (!st) return;
       const dt = S.lastT ? Math.min(0.1, (now - S.lastT) / 1000) : 0; S.lastT = now;
-      const input = { left: S.keys.left || S.touch.left, right: S.keys.right || S.touch.right, brake: S.keys.brake || S.touch.brake, boost: S.keys.boost || S.touch.boost };
-      input.gas = S.keys.gas || S.touch.gas || (S.autoGas && isTouch() && !input.brake);
+      const keyed = S.keys.left || S.keys.right || S.touch.left || S.touch.right;
+      const input = { left: S.keys.left || S.touch.left, right: S.keys.right || S.touch.right, brake: Math.max(S.keys.brake ? 1 : 0, S.touch.brake || 0), boost: !!(S.keys.boost || S.touch.boost) };
+      input.gas = Math.max(S.keys.gas ? 1 : 0, S.touch.gas || 0, S.autoGas && !input.brake ? 1 : 0);
+      if (!S.wheelHold && S.wheel) S.wheel = Math.abs(S.wheel) < 0.02 ? 0 : S.wheel * Math.pow(0.002, dt);   // the wheel springs back
+      if (!keyed && isTouch()) { if (S.ctrl === 'wheel') input.steer = S.wheel; else if (S.ctrl === 'tilt') { const t = tiltSteer(); if (t != null) input.steer = t; } }
+      const wv = q('#raceWheel svg') || q('#raceZero svg'); if (wv) wv.style.transform = 'rotate(' + Math.round((S.ctrl === 'wheel' ? S.wheel : st.cars[0].steer) * 110) + 'deg)';
       if (!S.paused && st.phase !== 'over') { S.acc += dt; let n = 0; while (S.acc >= STEP && n++ < 8) { step(st, STEP, input); S.acc -= STEP; } }
       while (st.ev.length) handle(st.ev.shift());
       if (S.audio) S.audio.update(st.cars[0], !S.paused && st.phase !== 'countdown' && st.phase !== 'over');
@@ -704,5 +756,5 @@
     }
   }
 
-  root.HubRace = { open: open, stop: stop, state: () => (cur ? cur.st : null) };   // state: for the browser tests
+  root.HubRace = { open: open, stop: stop, state: () => (cur ? cur.st : null), ui: () => cur };   // state: for the browser tests
 })(typeof window !== 'undefined' ? window : this);
