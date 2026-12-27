@@ -81,4 +81,15 @@ Object.keys(R.TRACKS).forEach(id => {
   assert(st.ev.some(e => e.t === 'finish'));
   console.log(diff, st.track.def.name, 'you', R.standings(st).indexOf(P) + 1 + '/6 in', P.fin.toFixed(1) + 's');
 });
+// ---------- the horn: a robot just ahead moves over ----------
+{
+  const run = horn => {
+    const st = R.newRace('city', { laps: 2, seed: 5 }); st.phase = 'race'; st.count = 0;
+    const P = st.cars[0], c = st.cars[1]; st.traffic.length = 0; st.cars.slice(2).forEach(o => { o.dist = 40000; });
+    P.dist = 1000; P.x = 0; P.speed = R.MAX * 0.5; c.dist = 3000; c.x = 0.05; c.line = 0.05; c.speed = R.MAX * 0.5;
+    drive(st, 0.8, { gas: true, horn: horn }); return Math.abs(c.x - P.x);
+  };
+  const quiet = run(false), loud = run(true);
+  assert(loud > quiet + 0.3, 'the horn moves the robot ahead aside: ' + quiet.toFixed(2) + ' -> ' + loud.toFixed(2));
+}
 console.log('RACE PASS');

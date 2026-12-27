@@ -132,6 +132,7 @@
     const gasAmt = playing ? clamp(+input.gas || 0, 0, 1) : 1, brakeAmt = playing ? clamp(+input.brake || 0, 0, 1) : 0;
     const gas = gasAmt > 0.05, brake = brakeAmt > 0.05;
     const boosting = playing && !!input.boost && P.batt > 0.02 && P.speed > MAX * 0.1;
+    P.horn = playing && !!input.horn;
     // steering is analog (-1..1): tilt and the wheel give it directly, keys and buttons ramp it up and back, so it is smooth
     let want = input.steer != null ? clamp(+input.steer || 0, -1, 1) : (input.right ? 1 : 0) - (input.left ? 1 : 0);
     if (!playing) want = clamp(-P.x * 2, -1, 1);   // after the finish it drives itself
@@ -190,7 +191,10 @@
       c.speed += clamp(target - c.speed, -MAX * dt, ACCEL * 0.85 * dt);
       // steer around whoever is slower just ahead
       let dodge = 0;
-      for (const o of st.cars.concat(st.traffic)) {
+      // the horn: a robot just ahead of you moves over to let you by
+      const hd = zDiff(c.dist, P.dist, L);
+      if (P.horn && hd > 0 && hd < 4500 && Math.abs(c.x - P.x) < CAR_WX * 1.8) dodge = c.x >= P.x ? 1 : -1;
+      if (!dodge) for (const o of st.cars.concat(st.traffic)) {
         if (o === c) continue;
         const d = zDiff(o.dist, c.dist, L);
         if (d > 0 && d < 2600 && Math.abs(o.x - c.x) < CAR_WX * 1.3 && o.speed < c.speed) {
@@ -203,7 +207,11 @@
       c.x = clamp(c.x, -0.85, 0.85);
       c.dist += c.speed * dt; lapDone(st, c);
     }
-    for (const c of st.traffic) { c.dist = mod(c.dist + c.speed * dt, L); }
+    for (const c of st.traffic) {
+      c.dist = mod(c.dist + c.speed * dt, L);
+      const hd = zDiff(c.dist, P.dist, L);   // buses and CNGs move over for the horn too, a little slower
+      if (P.horn && hd > 0 && hd < 4500 && Math.abs(c.x - P.x) < CAR_WX * 1.8) c.x = clamp(c.x + (c.x >= P.x ? 1 : -1) * dt * 0.8, -0.85, 0.85);
+    }
     // the end of the race
     if (P.fin && st.phase === 'race') { st.phase = 'done'; st.doneT = st.raceT; }
     if (st.phase === 'done' && (st.cars.every(c => c.fin) || st.raceT - st.doneT > 7)) { st.phase = 'over'; st.ev.push({ t: 'over' }); }
@@ -246,11 +254,16 @@
     const noise = ac.createBufferSource(), bp = ac.createBiquadFilter(), ng = ac.createGain(); noise.buffer = buf; noise.loop = true; bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 0.7; ng.gain.value = 0;
     noise.connect(bp); bp.connect(ng); ng.connect(master); noise.start();
     const set = (p, v) => p.setTargetAtTime(v, ac.currentTime, 0.05);
+    // the horn: two notes together, like a real car horn
+    const h1 = ac.createOscillator(), h2 = ac.createOscillator(), hlp = ac.createBiquadFilter(), hg = ac.createGain();
+    h1.type = 'square'; h2.type = 'square'; h1.frequency.value = 415; h2.frequency.value = 523; hlp.type = 'lowpass'; hlp.frequency.value = 1900; hg.gain.value = 0;
+    h1.connect(hlp); h2.connect(hlp); hlp.connect(hg); hg.connect(master); h1.start(); h2.start();
     let muted = store.get('race_mute') === '1';
     const A = {
       get muted() { return muted; },
       mute(m) { muted = m; store.set('race_mute', m ? '1' : '0'); set(master.gain, m ? 0 : 0.9); },
       resume() { if (ac.state === 'suspended') ac.resume(); },
+      horn(on) { hg.gain.setTargetAtTime(on && !muted ? 0.11 : 0, ac.currentTime, 0.015); },
       update(P, on) {
         if (!on || muted) { set(eg.gain, 0); set(evg.gain, 0); set(ng.gain, 0); return; }
         const kmh = kmhOf(P.speed) || 0, engine = P.mode !== 'EV', rpm = P.rpm || 1100;
@@ -328,8 +341,15 @@
     // a chrome strip between the lights, the badge and the plate
     ctx.fillStyle = axio ? '#eef1f5' : 'rgba(255,255,255,.35)'; ctx.fillRect(x - l * 0.44, ly + lh * 0.35, w * 0.44, lh * 0.3);
     if (axio && w > 30) {
-      ctx.fillStyle = '#d9dde3'; ctx.strokeStyle = '#7d8590'; ctx.lineWidth = Math.max(1, w * 0.008);
-      ctx.beginPath(); ctx.ellipse(x, ly + lh * 0.5, w * 0.045, lh * 0.42, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // a chrome badge of our own (not a maker's logo): a polished oval with a raised wing mark
+      const ex = x, ey = ly + lh * 0.5, erx = w * 0.05, ery = lh * 0.46;
+      const cg = ctx.createLinearGradient(ex, ey - ery, ex, ey + ery); cg.addColorStop(0, '#ffffff'); cg.addColorStop(0.45, '#c3c9d2'); cg.addColorStop(0.55, '#8d95a1'); cg.addColorStop(1, '#eef1f5');
+      ctx.fillStyle = cg; ctx.strokeStyle = '#5d6571'; ctx.lineWidth = Math.max(1, w * 0.007);
+      ctx.beginPath(); ctx.ellipse(ex, ey, erx, ery, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#2f5bea'; ctx.beginPath(); ctx.ellipse(ex, ey, erx * 0.72, ery * 0.68, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#e9edf3'; ctx.beginPath();
+      ctx.moveTo(ex - erx * 0.55, ey + ery * 0.1); ctx.quadraticCurveTo(ex, ey - ery * 0.75, ex + erx * 0.55, ey + ery * 0.1); ctx.quadraticCurveTo(ex, ey - ery * 0.25, ex - erx * 0.55, ey + ery * 0.1); ctx.fill();
+      ctx.fillRect(ex - erx * 0.06, ey - ery * 0.3, erx * 0.12, ery * 0.6);
       if (w > 70) {
         ctx.font = '800 ' + Math.round(w * 0.045) + 'px system-ui,sans-serif'; ctx.textBaseline = 'middle';
         ctx.textAlign = 'left'; ctx.fillStyle = '#5d6570'; ctx.fillText('AXIO', x - l * 0.86, y - h * 0.3);
@@ -337,7 +357,7 @@
       }
     }
     ctx.fillStyle = '#fbfbf7'; rrect(ctx, x - w * 0.14, y - h * 0.34, w * 0.28, h * 0.13, w * 0.015); ctx.fill();
-    if (w > 70) { ctx.fillStyle = '#26303d'; ctx.font = '700 ' + Math.round(w * 0.032) + 'px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(axio ? 'DHAKA METRO' : 'RACE', x, y - h * 0.3); ctx.fillText(axio ? 'GA 11-2024' : String(c.name || '').slice(0, 8).toUpperCase(), x, y - h * 0.25); }
+    if (w > 70) { ctx.fillStyle = '#26303d'; ctx.font = '700 ' + Math.round(w * 0.032) + 'px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(axio ? 'DHAKA METRO-LA' : 'RACE', x, y - h * 0.3); ctx.fillText(axio ? '36-0140' : String(c.name || '').slice(0, 8).toUpperCase(), x, y - h * 0.25); }
     // bumper
     ctx.fillStyle = axio ? '#7b828d' : shade(body, -0.55); rrect(ctx, x - l * 0.96, y - h * 0.16, w * 0.96, h * 0.08, h * 0.04); ctx.fill();
     if (axio && c.boost) {   // e-Boost: electric blue under the car
@@ -449,7 +469,7 @@
       h += '<label>Steering (phone) <select id="raceCtrl" class="field">' + [['tilt', '📱 Tilt the phone'], ['wheel', '🎡 Steering wheel'], ['buttons', '◀ ▶ Buttons']].map(([v, n]) => '<option value="' + v + '"' + (S.ctrl === v ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>';
       h += '<label class="ck"><input type="checkbox" id="raceAuto"' + (S.autoGas ? ' checked' : '') + '> Auto gas</label></div>';
       h += '<button type="button" class="btn btn-primary race-go" id="raceGo">🏁 Start race</button>';
-      h += '<p class="tiny race-keys">Computer: ← → steer · ↑ gas · ↓ brake · Space e-Boost · P pause.<br>Phone: tilt (or the wheel) to steer, press the pedals: the lower you press, the harder. Tap the small wheel to set "straight" again.</p>';
+      h += '<p class="tiny race-keys">Computer: ← → steer · ↑ gas · ↓ brake · Space e-Boost · H horn · P pause.<br>Phone: tilt (or the wheel) to steer, press the pedals: the lower you press, the harder. Press the middle of the wheel for the horn 📯: cars ahead move over.</p>';
       box.innerHTML = h;
       box.querySelectorAll('.race-track').forEach(b => b.onclick = () => { S.track = b.dataset.t; store.set('race_track', S.track); box.querySelectorAll('.race-track').forEach(x => x.classList.toggle('on', x === b)); });
       q('#raceGo').onclick = () => {
@@ -475,7 +495,7 @@
     const isTouch = () => !!(root.matchMedia && root.matchMedia('(hover: none)').matches);
 
     // ---- input ----
-    const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Space: 'boost', ShiftLeft: 'boost', ShiftRight: 'boost' };
+    const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Space: 'boost', ShiftLeft: 'boost', ShiftRight: 'boost', KeyH: 'horn' };
     const onKey = down => e => {
       if (!S.st || q('#raceStageBox').classList.contains('hidden')) return;
       if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
@@ -486,21 +506,21 @@
     root.addEventListener('keydown', kd); root.addEventListener('keyup', ku);
     S.cleanup.push(() => { root.removeEventListener('keydown', kd); root.removeEventListener('keyup', ku); });
     // ---- the phone deck: brake pedal · steering · boost · gas pedal ----
-    const WHEEL_SVG = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="none" stroke="#2b2f45" stroke-width="11"/><circle cx="50" cy="50" r="44" fill="none" stroke="#4a5070" stroke-width="3" stroke-dasharray="6 5"/><path d="M8 52 Q50 40 92 52 L80 62 Q50 54 20 62Z" fill="#3a3f5c"/><path d="M50 56 L44 93 L56 93Z" fill="#3a3f5c"/><circle cx="50" cy="54" r="13" fill="#c9ced6" stroke="#2b2f45" stroke-width="3"/><text x="50" y="58" font-size="9" font-weight="900" text-anchor="middle" fill="#2b2f45">AXIO</text><rect x="47" y="4" width="6" height="9" rx="2" fill="#ff5a5f"/></svg>';
+    const WHEEL_SVG = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="none" stroke="#2b2f45" stroke-width="11"/><circle cx="50" cy="50" r="44" fill="none" stroke="#4a5070" stroke-width="3" stroke-dasharray="6 5"/><path d="M8 52 Q50 40 92 52 L80 62 Q50 54 20 62Z" fill="#3a3f5c"/><path d="M50 56 L44 93 L56 93Z" fill="#3a3f5c"/><circle class="hub" cx="50" cy="54" r="16" fill="#c9ced6" stroke="#2b2f45" stroke-width="3"/><text x="50" y="53" font-size="7.5" font-weight="900" text-anchor="middle" fill="#2b2f45">AXIO</text><text x="50" y="62" font-size="5.5" font-weight="800" text-anchor="middle" fill="#5b6280">📯 HORN</text><rect x="47" y="4" width="6" height="9" rx="2" fill="#ff5a5f"/></svg>';
     function paintDeck() {
       const d = q('#raceTouch'); S.touch = {};
       const pedal = (k, label) => '<div class="rt-pedal rt-' + k + '" data-k="' + k + '" role="button" aria-label="' + (k === 'gas' ? 'Gas pedal' : 'Brake pedal') + '"><span class="rp-face"><b>' + label + '</b><i></i><i></i><i></i><i></i></span></div>';
       let mid = '';
       if (S.ctrl === 'wheel') mid = '<div class="rt-wheel" id="raceWheel" aria-label="Steering wheel: drag to turn">' + WHEEL_SVG + '</div>';
-      else if (S.ctrl === 'buttons') mid = '<div class="rt-arrows"><button type="button" data-k="left" aria-label="Steer left">◀</button><button type="button" data-k="right" aria-label="Steer right">▶</button></div>';
-      else mid = '<button type="button" class="rt-mini" id="raceZero" aria-label="Set straight">' + WHEEL_SVG + '<small>tilt · tap = straight</small></button>';
+      else if (S.ctrl === 'buttons') mid = '<div class="rt-arrows"><button type="button" data-k="left" aria-label="Steer left">◀</button><button type="button" class="rt-hornb" data-k="horn" aria-label="Horn">📯</button><button type="button" data-k="right" aria-label="Steer right">▶</button></div>';
+      else mid = '<div class="rt-mini"><div class="rt-minihorn" data-k="horn" role="button" aria-label="Horn">' + WHEEL_SVG + '</div><button type="button" id="raceZero" aria-label="Set straight">⟲ straight</button></div>';
       d.className = 'race-touch ctl-' + S.ctrl;
       // steering far left, brake in the middle, gas far right
       d.innerHTML = '<div class="rt-steer">' + mid + '</div><div class="rt-mid"><button type="button" class="rt-boost" data-k="boost" aria-label="e-Boost">⚡ BOOST</button>' + pedal('brake', 'BRAKE') + '</div>' + pedal('gas', 'GAS');
       d.querySelectorAll('[data-k]').forEach(el => {
         const k = el.dataset.k, isPedal = el.classList.contains('rt-pedal');
         const amt = e => { if (!isPedal) return 1; const r = el.getBoundingClientRect(); return clamp(0.45 + 0.75 * (e.clientY - r.top) / r.height, 0.45, 1); };
-        const set = v => { S.touch[k] = v; el.classList.toggle('on', !!v); if (isPedal) el.style.setProperty('--p', v || 0); };
+        const set = v => { S.touch[k] = v; el.classList.toggle('on', !!v); if (isPedal) el.style.setProperty('--p', v || 0); if (k === 'horn') d.classList.toggle('honking', !!v); };
         const on = e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (x) { /* fine */ } set(amt(e)); if (S.audio) S.audio.resume(); };
         const move = e => { if (S.touch[k]) set(amt(e)); };
         const off = e => { e.preventDefault(); set(0); };
@@ -512,9 +532,17 @@
       if (w) {
         let a0 = 0, w0 = 0;
         const ang = e => { const r = w.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI; };
-        w.addEventListener('pointerdown', e => { e.preventDefault(); try { w.setPointerCapture(e.pointerId); } catch (x) { /* fine */ } S.wheelHold = true; a0 = ang(e); w0 = S.wheel; });
-        w.addEventListener('pointermove', e => { if (!S.wheelHold) return; const r = w.getBoundingClientRect(), off = Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)); if (off < r.width * 0.12) { a0 = NaN; return; } if (a0 !== a0) { a0 = ang(e); w0 = S.wheel; return; } let d = ang(e) - a0; if (d > 180) d -= 360; if (d < -180) d += 360; S.wheel = clamp(w0 + d / 100, -1, 1); });
-        const let_go = () => { S.wheelHold = false; };
+        const hubHit = e => { const r = w.getBoundingClientRect(); return Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) < r.width * 0.2; };
+        let hornId = null;
+        const hornOff = e => { if (e.pointerId !== hornId) return false; hornId = null; S.touch.horn = false; d.classList.remove('honking'); return true; };
+        w.addEventListener('pointerdown', e => {
+          e.preventDefault(); try { w.setPointerCapture(e.pointerId); } catch (x) { /* fine */ }
+          if (hubHit(e)) { hornId = e.pointerId; S.touch.horn = true; d.classList.add('honking'); if (S.audio) S.audio.resume(); return; }
+          S.wheelPtr = e.pointerId; S.wheelHold = true; a0 = ang(e); w0 = S.wheel;
+        });
+        ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => w.addEventListener(t, e => { hornOff(e); }));
+        w.addEventListener('pointermove', e => { if (!S.wheelHold || e.pointerId === hornId || e.pointerId !== S.wheelPtr) return; const r = w.getBoundingClientRect(), off = Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)); if (off < r.width * 0.12) { a0 = NaN; return; } if (a0 !== a0) { a0 = ang(e); w0 = S.wheel; return; } let d = ang(e) - a0; if (d > 180) d -= 360; if (d < -180) d += 360; S.wheel = clamp(w0 + d / 100, -1, 1); });
+        const let_go = e => { if (e.pointerId === S.wheelPtr) S.wheelHold = false; };
         w.addEventListener('pointerup', let_go); w.addEventListener('pointercancel', let_go); w.addEventListener('lostpointercapture', let_go);
       }
     }
@@ -554,7 +582,7 @@
     const onFs = () => { if (!nativeFs() && S.wasNative) setFull(false); S.wasNative = !!nativeFs(); resize(); };
     doc.addEventListener('fullscreenchange', onFs); doc.addEventListener('webkitfullscreenchange', onFs);
     S.cleanup.push(() => { doc.removeEventListener('fullscreenchange', onFs); doc.removeEventListener('webkitfullscreenchange', onFs); if (q('#raceStageBox') && q('#raceStageBox').classList.contains('race-full')) setFull(false); doc.documentElement.classList.remove('race-lock'); });
-    const onVis = () => { if (doc.hidden && S.st && S.st.phase !== 'over' && !S.paused) togglePause(); };
+    const onVis = () => { if (doc.hidden && S.audio) S.audio.horn(false); if (doc.hidden && S.st && S.st.phase !== 'over' && !S.paused) togglePause(); };
     doc.addEventListener('visibilitychange', onVis); S.cleanup.push(() => doc.removeEventListener('visibilitychange', onVis));
     const onResize = () => resize(); root.addEventListener('resize', onResize); root.addEventListener('orientationchange', onResize);
     S.cleanup.push(() => { root.removeEventListener('resize', onResize); root.removeEventListener('orientationchange', onResize); });
@@ -597,7 +625,7 @@
       list.forEach(c => { const best = c.laps.length ? Math.min.apply(null, c.laps) : null; h += '<li class="' + (c.me ? 'me' : '') + '"><i style="background:' + c.color + '"></i><span>' + esc(c.me ? c.name + ' (you)' : c.name) + '</span><b>' + (c.fin ? fmt(c.fin) : '~' + fmt(etaOf(st, c))) + '</b><small>' + (best ? 'best ' + fmt(best) : '') + '</small></li>'; });
       h += '</ol><div class="ro-btns"><button type="button" class="btn btn-primary" id="raceAgain">🔁 Race again</button><button type="button" class="btn btn-subtle" id="raceMenu">🗺️ Change track</button></div></div>';
       box.innerHTML = h; box.classList.remove('hidden');
-      q('#raceAgain').onclick = begin; q('#raceMenu').onclick = () => { cancelAnimationFrame(S.raf); if (S.audio) S.audio.update(st.cars[0], false); paintSetup(); };
+      q('#raceAgain').onclick = begin; q('#raceMenu').onclick = () => { cancelAnimationFrame(S.raf); if (S.audio) { S.audio.update(st.cars[0], false); S.audio.horn(false); } paintSetup(); };
       if (pos === 1 && opts.celebrate) opts.celebrate();
     }
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -608,14 +636,15 @@
       const st = S.st; if (!st) return;
       const dt = S.lastT ? Math.min(0.1, (now - S.lastT) / 1000) : 0; S.lastT = now;
       const keyed = S.keys.left || S.keys.right || S.touch.left || S.touch.right;
-      const input = { left: S.keys.left || S.touch.left, right: S.keys.right || S.touch.right, brake: Math.max(S.keys.brake ? 1 : 0, S.touch.brake || 0), boost: !!(S.keys.boost || S.touch.boost) };
+      const input = { horn: !!(S.keys.horn || S.touch.horn), left: S.keys.left || S.touch.left, right: S.keys.right || S.touch.right, brake: Math.max(S.keys.brake ? 1 : 0, S.touch.brake || 0), boost: !!(S.keys.boost || S.touch.boost) };
       input.gas = Math.max(S.keys.gas ? 1 : 0, S.touch.gas || 0, S.autoGas && !input.brake ? 1 : 0);
       if (!S.wheelHold && S.wheel) S.wheel = Math.abs(S.wheel) < 0.02 ? 0 : S.wheel * Math.pow(0.002, dt);   // the wheel springs back
       if (!keyed && isTouch()) { if (S.ctrl === 'wheel') input.steer = S.wheel; else if (S.ctrl === 'tilt') { const t = tiltSteer(); if (t != null) input.steer = t; } }
-      const wv = q('#raceWheel svg') || q('#raceZero svg'); if (wv) wv.style.transform = 'rotate(' + Math.round((S.ctrl === 'wheel' ? S.wheel : st.cars[0].steer) * 110) + 'deg)';
+      const wv = q('#raceWheel svg') || q('.rt-minihorn svg'); if (wv) wv.style.transform = 'rotate(' + Math.round((S.ctrl === 'wheel' ? S.wheel : st.cars[0].steer) * 110) + 'deg)';
       if (!S.paused && st.phase !== 'over') { S.acc += dt; let n = 0; while (S.acc >= STEP && n++ < 8) { step(st, STEP, input); S.acc -= STEP; } }
       while (st.ev.length) handle(st.ev.shift());
-      if (S.audio) S.audio.update(st.cars[0], !S.paused && st.phase !== 'countdown' && st.phase !== 'over');
+      if (S.audio) { S.audio.update(st.cars[0], !S.paused && st.phase !== 'countdown' && st.phase !== 'over'); S.audio.horn(input.horn && !S.paused); }
+      if (input.horn && !S.hornWas && st.phase !== 'countdown') say('📯 Beep beep!', 'orb', 600); S.hornWas = input.horn;
       render(dt);
     }
 

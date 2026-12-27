@@ -836,9 +836,14 @@
     .rt-mid { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; }
     .rt-wheel { width: 100%; max-width: 190px; aspect-ratio: 1; height: auto; border-radius: 50%; cursor: grab; }
     .rt-wheel svg, .rt-mini svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 4px 6px #0006); }
-    .rt-mini { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0; border: 0; background: none; color: #aab3d6; }
-    .rt-mini svg { width: 96px; height: 96px; } .rt-mini small { font: 700 10px system-ui, sans-serif; }
+    
     .rt-arrows { display: flex; gap: 8px; }
+    .rt-arrows .rt-hornb { width: 46px; font-size: 20px; }
+    .rt-mini { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .rt-minihorn { width: 96px; height: 96px; border-radius: 50%; cursor: pointer; }
+    .rt-mini #raceZero { border: 0; border-radius: 10px; padding: 3px 10px; font: 700 11px system-ui, sans-serif; color: #dfe4ff; background: #ffffff22; }
+    .race-touch.honking .hub { fill: #ffd23f; }
+    .race-touch.honking .rt-wheel svg, .race-touch.honking .rt-minihorn svg { filter: drop-shadow(0 0 12px #ffd23f); }
     .rt-arrows button { width: min(21vw, 84px); height: 112px; border: 0; border-radius: 18px; font-size: 26px; color: #3b2f9a; background: #ffffffe0; box-shadow: 0 4px 0 #0003; }
     .rt-arrows button.on { transform: translateY(3px) scale(.95); background: #fff; }
     .race-touch .rt-boost { width: 72px; height: 36px; border: 0; border-radius: 14px; font: 900 12px system-ui, sans-serif; color: #fff; background: linear-gradient(135deg, #2fb8ff, #5b7cfa); box-shadow: 0 4px 0 #0004; }
