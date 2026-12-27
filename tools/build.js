@@ -5,6 +5,7 @@
  *   src/platform.js + src/engine/*.js   the game engine, wrapped in one function scope -> window.HubEngine
  *   src/net.js            routes each call to this device or to the match host -> window.HubNet
  *   src/tt.js             table tennis physics and rally rules -> window.TTPhys
+ *   src/race.js           the car race (physics, robots, drawing) -> window.RaceCore, window.HubRace
  *   src/brand/mp-logo.svg the MP logo, put in as a data: URL where the page says @BRAND_LOGO@ (the tab icons are files in docs/)
  * Usage: node tools/build.js         (writes docs/index.html)
  *        node tools/build.js --check (fails if docs/index.html is out of date)
@@ -22,11 +23,12 @@ function build() {
     '<script>/* PeerJS 1.5.4, MIT license, https://github.com/peers/peerjs */\n' + peer + '\n</script>',
     '<script>\n' + engine + '</script>',
     '<script>\n' + rd('src/net.js') + '</script>',
-    '<script>\n' + rd('src/tt.js') + '</script>'
+    '<script>\n' + rd('src/tt.js') + '</script>',
+    '<script>\n' + rd('src/race.js') + '</script>'
   ].join('\n  ');
   const app = rd('src/app.html');
   if (app.indexOf('<!-- @ENGINE -->') === -1) throw new Error('src/app.html has no <!-- @ENGINE --> line');
-  for (const s of [engine, rd('src/net.js'), rd('src/tt.js'), peer]) if (/<\/script/i.test(s)) throw new Error('A script contains </script>');
+  for (const s of [engine, rd('src/net.js'), rd('src/tt.js'), rd('src/race.js'), peer]) if (/<\/script/i.test(s)) throw new Error('A script contains </script>');
   const data = (f, type) => 'data:' + type + ';base64,' + fs.readFileSync(path.join(root, 'src/brand', f)).toString('base64');
   const brand = { '@BRAND_LOGO@': data('mp-logo.svg', 'image/svg+xml'), '@BRAND_LOCKUP@': data('mp-gaming-hub.svg', 'image/svg+xml') };
   return app.replace('<!-- @ENGINE -->', () => block).replace(/@BRAND_[A-Z]+@/g, k => { if (!brand[k]) throw new Error('Unknown ' + k); return brand[k]; });

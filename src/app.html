@@ -800,6 +800,47 @@
     #monoStage .tkn.gotcash { animation: tcash .5s cubic-bezier(.2, 1.8, .4, 1); }
     @keyframes tcash { 40% { transform: scale(1.3); box-shadow: 0 0 0 .8cqw #34d39966; } }
     @media (prefers-reduced-motion: reduce) { .mbank .bi { animation: none !important; } }
+    /* ===== Car race ===== */
+    .race-card .game-icon { background: linear-gradient(135deg, #e3ebff, #f1e7ff); }
+    .race-layout { width: min(100%, 1100px); }
+    .race-hero { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: 20px; background: linear-gradient(135deg, #eef3ff, #f6efff 55%, #e9fbf4); border: 1px solid #e3e8f4; }
+    .race-hero canvas { width: 150px; height: 95px; flex: 0 0 auto; }
+    .race-hero h3 { margin: 0 0 4px; font-size: 17px; } .race-hero p { margin: 0; font-size: 13px; color: var(--muted); }
+    .race-tracks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .race-track { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: left; padding: 12px 14px; border-radius: 16px; border: 2px solid #e3e8f4; background: #fff; cursor: pointer; color: var(--text); transition: transform .25s cubic-bezier(.2, 1.6, .4, 1), border-color .2s, box-shadow .2s; }
+    .race-track:hover { transform: translateY(-3px); box-shadow: 0 10px 24px #2f5bea1f; }
+    .race-track.on { border-color: #8a63ff; box-shadow: 0 10px 26px #7c5cff2e, 0 0 0 3px #8a63ff22; }
+    .race-track .ti { font-size: 30px; } .race-track small { color: var(--muted); font-size: 12px; } .race-track .best { margin-top: 4px; color: #3b2f9a; font-weight: 700; }
+    .race-opts { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 14px 0; font-size: 13px; font-weight: 650; }
+    .race-opts label { display: flex; flex-direction: column; gap: 4px; } .race-opts .field { min-height: 40px; width: auto; }
+    .race-opts label.ck { flex-direction: row; align-items: center; gap: 6px; }
+    .race-go { width: 100%; min-height: 56px; font-size: 19px; border-radius: 16px; background: linear-gradient(135deg, #5b7cfa, #8a63ff); box-shadow: 0 10px 26px #6a5cff44; }
+    .race-keys { text-align: center; margin-top: 8px; }
+    .race-stage { position: relative; border-radius: 20px; overflow: hidden; background: #1b1f33; box-shadow: 0 18px 40px #2f5bea26; touch-action: none; user-select: none; -webkit-user-select: none; }
+    .race-stage:fullscreen { border-radius: 0; }
+    .race-stage canvas { display: block; width: 100%; }
+    .race-bar { position: absolute; left: 50%; top: 44px; transform: translateX(-50%); display: flex; gap: 4px; }
+    .race-bar .rb { width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 1px solid #ffffffaa; background: #ffffffb0; font-size: 14px; cursor: pointer; backdrop-filter: blur(6px); }
+    .race-touch { display: none; justify-content: space-between; align-items: center; gap: 8px; padding: 10px; background: linear-gradient(180deg, #232845, #1b1f33); }
+    .race-touch button { touch-action: none; border: 0; border-radius: 18px; font: 900 15px/1.05 system-ui, sans-serif; color: #3b2f9a; background: #ffffffe0; box-shadow: 0 4px 0 #0003, 0 8px 18px #0004; transition: transform .1s, box-shadow .1s; -webkit-user-select: none; user-select: none; }
+    .race-touch button.on { transform: translateY(3px) scale(.95); box-shadow: 0 1px 0 #0003; background: #fff; }
+    .race-touch .rt-l, .race-touch .rt-r { display: flex; gap: 8px; }
+    .race-touch .rt-l button { width: 76px; height: 72px; font-size: 28px; }
+    .race-touch .rt-r button { width: 70px; height: 72px; font-size: 13px; }
+    .race-touch .rt-brake { color: #c0392b !important; } .race-touch .rt-gas { color: #18915e !important; }
+    .race-touch .rt-boost { color: #fff !important; background: linear-gradient(135deg, #2fb8ff, #5b7cfa) !important; }
+    @media (hover: none) { .race-touch { display: flex; } }
+    @media (max-width: 620px) { .race-bar { top: auto; bottom: calc(var(--deck, 0px) + 10px); left: 8px; transform: none; flex-direction: column; } }
+    @media (max-width: 380px) { .race-touch .rt-l button { width: 64px; } .race-touch .rt-r button { width: 60px; } }
+    .race-over { position: absolute; inset: 0 0 auto 0; height: var(--rh, 100%); display: grid; place-items: center; background: #1b1f3366; backdrop-filter: blur(3px); padding: 12px; }
+    .ro-card { width: min(100%, 420px); max-height: 100%; overflow: auto; padding: 18px; border-radius: 22px; background: #ffffffee; box-shadow: 0 20px 50px #0004; animation: mpop .5s cubic-bezier(.2, 1.6, .4, 1); }
+    .ro-pos { font-size: 30px; font-weight: 900; text-align: center; color: #3b2f9a; } .ro-sub { text-align: center; color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+    .ro-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+    .ro-list li { display: grid; grid-template-columns: 14px 1fr auto; column-gap: 8px; align-items: center; padding: 7px 10px; border-radius: 12px; background: #f4f6fb; font-size: 14px; counter-increment: ro; }
+    .ro-list li.me { background: linear-gradient(135deg, #eef3ff, #f3edff); box-shadow: inset 0 0 0 2px #8a63ff55; font-weight: 800; }
+    .ro-list li i { width: 12px; height: 12px; border-radius: 4px; } .ro-list li small { grid-column: 2 / -1; color: var(--muted); font-size: 11px; }
+    .ro-btns { display: flex; gap: 8px; margin-top: 12px; } .ro-btns .btn { flex: 1; }
+    @media (max-width: 620px) { .race-tracks { grid-template-columns: 1fr; } .race-hero canvas { width: 110px; height: 70px; } }
     @media (prefers-reduced-motion: reduce) {
       #monoCenter, #monoCenter::before, #monoStage .mturn, #monoStage .tkn.turn, #monoDock .btn-primary::after, #monoDock .btn.glow, .mono-layout .mp.turn { animation: none !important; }
     }
@@ -882,6 +923,11 @@
           <button class="game-card" type="button" onclick="showLobby('mono')">
             <span class="game-icon">🏙️</span>
             <span class="game-copy"><strong>Monopoly</strong><small>Classic board game · 2-4 players · Dhaka edition</small></span>
+            <span class="card-arrow">›</span>
+          </button>
+          <button class="game-card race-card" type="button" onclick="showRace()">
+            <span class="game-icon">🏎️</span>
+            <span class="game-copy"><strong>Car Race</strong><small>Your silver Axio Hybrid · 3 tracks · Robots</small></span>
             <span class="card-arrow">›</span>
           </button>
           <button class="game-card" type="button" onclick="showLobby('tt')">
@@ -1027,6 +1073,14 @@
         </div>
       </section>
 
+      <section id="raceView" class="hidden game-layout race-layout">
+        <div class="topbar">
+          <button class="btn btn-subtle" type="button" onclick="leaveView()">← Menu</button>
+          <h2>🏎️ Car Race</h2>
+          <span class="tiny">vs robots</span>
+        </div>
+        <div id="raceRoot"></div>
+      </section>
       <section id="ttView" class="hidden game-layout tt-layout">
         <div class="topbar">
           <button class="btn btn-subtle" type="button" onclick="leaveView()">← Menu</button>
@@ -1524,7 +1578,7 @@
       if (!busySince) { busySince = Date.now(); return; }
       if (Date.now() - busySince > 40000) { busySince = 0; busy = false; fxBusy = false; try { clearFx(); } catch (e) { } if (gameId) pollNow(true); }
     }, 3000);
-    function show(id) { ['gate', 'joining', 'portal', 'lobby', 'room', 'chessView', 'ludoView', 't29View', 'monoView', 'ttView'].forEach(x => $(x).classList.toggle('hidden', x !== id)); document.body.classList.toggle('mono-active', id === 'monoView'); document.body.classList.toggle('ludo-active', id === 'ludoView' || id === 'monoView' || id === 't29View' || id === 'chessView' || id === 'ttView' || id === 'sapView'); window.scrollTo(0, 0); }
+    function show(id) { ['gate', 'joining', 'portal', 'lobby', 'room', 'chessView', 'ludoView', 't29View', 'monoView', 'ttView', 'raceView'].forEach(x => $(x).classList.toggle('hidden', x !== id)); document.body.classList.toggle('mono-active', id === 'monoView'); document.body.classList.toggle('ludo-active', id === 'ludoView' || id === 'monoView' || id === 't29View' || id === 'chessView' || id === 'ttView' || id === 'raceView' || id === 'sapView'); window.scrollTo(0, 0); }
     // Fast mode: shorter dice and token animations (saved on this device).
     let fastFx = store.get('mgh_fast') === '1';
     const FXS = () => (fastFx ? 0.45 : 1);
@@ -1682,8 +1736,13 @@
     function retryJoin() { if (joinId) openRoom(joinId, true); }
 
     // ================= portal =================
-    function showPortal() { stopPolling(); clearTimeout(botTimer); ttStop(); game = null; gameId = ''; ludo = null; busy = false; fxBusy = false; clearFx(); $('resultModal').classList.add('hidden'); show('portal'); loadHome(); }
+    function showPortal() { stopPolling(); clearTimeout(botTimer); ttStop(); if (window.HubRace) HubRace.stop(); game = null; gameId = ''; ludo = null; busy = false; fxBusy = false; clearFx(); $('resultModal').classList.add('hidden'); show('portal'); loadHome(); }
     function leaveView() { showPortal(); }
+    /** The car race runs on this device only: no match, no link. */
+    function showRace() {
+      stopPolling(); clearTimeout(botTimer); ttStop(); game = null; gameId = ''; show('raceView');
+      HubRace.open($('raceRoot'), { name: (profile && profile.name) || 'You', celebrate: () => { try { confettiBurst(90); emojiShower(28, ['🏆', '🏁', '🚗', '✨', '🥳']); sfx.cheer(); } catch (e) { /* effects only */ } } });
+    }
     let lastLeaders = null;
     function paintLeaders(list) {
       const lb = $('leaders'); if (!lb || !list.length) return; lb.innerHTML = '';

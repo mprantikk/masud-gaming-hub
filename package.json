@@ -1,7 +1,7 @@
 {
   "name": "masud-gaming-hub",
   "version": "1.0.0",
-  "description": "Masud Gaming Hub: Ludo, Chess, Twenty-Nine, Monopoly and Table Tennis for friends. A static web app on GitHub Pages; players connect peer-to-peer.",
+  "description": "Masud Gaming Hub: Ludo, Chess, Twenty-Nine, Monopoly, Table Tennis and a Car Race for friends. A static web app on GitHub Pages; players connect peer-to-peer.",
   "license": "MIT",
   "private": true,
   "scripts": {
