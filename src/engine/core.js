@@ -359,7 +359,7 @@ function botSeat_(n) {
 }
 
 function newId_() { return (CONFIG.HOST_TAG ? CONFIG.HOST_TAG + '-' : '') + 'g' + Utilities.getUuid().replace(/-/g, '').substring(0, 11); }
-function gameTitle_(g) { return ({ ludo: 'Ludo', chess: 'Chess', t29: 'Twenty-Nine (29)', mono: 'Monopoly', tt: 'Table Tennis' }[g.type] || 'a game') + (g.mode === 'TEAM' ? ' (2v2 teams)' : g.mode === 'QUICK' ? ' (quick)' : ''); }
+function gameTitle_(g) { return ({ ludo: 'Ludo', chess: 'Chess', t29: 'Twenty-Nine (29)', mono: 'Monopoly', tt: 'Table Tennis', race: 'Car Race' }[g.type] || 'a game') + (g.mode === 'TEAM' ? ' (2v2 teams)' : g.mode === 'QUICK' ? ' (quick)' : ''); }
 
 /**
  * opts: { type:'ludo'|'chess'|'t29'|'mono'|'tt', mode:'CLASSIC'|'QUICK'|'TEAM', playerCount, bet, bestOf (tt: 1, 3, 5 or 7), level (tt robots: 1 easy, 2 medium, 3 hard),
@@ -372,11 +372,12 @@ function createRoom(email, opts) {
     opts = opts || {};
     const me = ensureUser_(email);
     const type = String(opts.type || '').toLowerCase();
-    if (['ludo', 'chess', 't29', 'mono', 'tt'].indexOf(type) === -1) throw new Error('Please pick a game.');
+    if (['ludo', 'chess', 't29', 'mono', 'tt', 'race'].indexOf(type) === -1) throw new Error('Please pick a game.');
     let mode = String(opts.mode || 'CLASSIC').toUpperCase();
     if (type === 'chess' || type === 't29') mode = 'CLASSIC';
     if (type === 'mono' && mode !== 'QUICK') mode = 'CLASSIC';
     if (type === 'tt' && mode !== 'TEAM') mode = 'CLASSIC';   // table tennis: CLASSIC = 1v1, TEAM = 2v2 doubles
+    if (type === 'race') mode = 'CLASSIC';
     if (['CLASSIC', 'QUICK', 'TEAM'].indexOf(mode) === -1) throw new Error('Unknown game mode.');
     let count = type === 'chess' ? 2 : type === 't29' ? 4 : Math.max(2, Math.min(4, Math.floor(Number(opts.playerCount) || 4)));
     if (type === 'ludo' && mode === 'TEAM') count = 4;
@@ -398,6 +399,7 @@ function createRoom(email, opts) {
     const g = { id: newId_(), type: type, mode: mode, status: 'LOBBY', bet: clean_(opts.bet, CONFIG.MAX_BET_CHARS), createdBy: me.email, players: players, state: {},
       settings: { playerCount: count, hints: type === 'chess' && !!opts.hints }, chat: [], result: '', revision: 1, createdAt: nowMs_(), updatedAt: nowMs_() };
     if (type === 'tt') { g.settings.bestOf = ttBestOf_(opts.bestOf); g.settings.level = ttLevel_(opts.level); }
+    if (type === 'race') raceSettings_(g.settings, opts);
     if (type === 'mono') g.settings.cash = monoStartCash_(opts.cash);
     saveGame_(g, false);
     maybeAutoStart_(g);
@@ -503,6 +505,8 @@ function startNow_(g) {
     g.state = monoInit_(seats.length, g.mode, g.settings.cash); g.settings.playerCount = seats.length;
   } else if (g.type === 'tt') {
     g.state = ttInit_(seats.length, g.settings.bestOf); g.settings.playerCount = seats.length;
+  } else if (g.type === 'race') {
+    g.state = { seed: Math.floor(Math.random() * 99999) + 1, places: null }; g.settings.playerCount = seats.length;
   } else {
     g.state = { fen: 'start', moves: [], turn: 'w', lastMove: null };
     seats[0].color = 'white'; seats[1].color = 'black';
@@ -543,6 +547,7 @@ function rematch(email, id) {
       settings: { playerCount: players.length, hints: !!(old && old.settings && old.settings.hints) }, chat: [], result: '', revision: 1, createdAt: nowMs_(), updatedAt: nowMs_() };
     if (old.type === 'mono') g.settings.cash = monoStartCash_(old.settings && old.settings.cash);
     if (old.type === 'tt') { g.settings.bestOf = ttBestOf_(old.settings && old.settings.bestOf); g.settings.level = ttLevel_(old.settings && old.settings.level); }
+    if (old.type === 'race') raceSettings_(g.settings, old.settings || {});
     saveGame_(g, false);
     maybeAutoStart_(g);
     old.settings = old.settings || {}; old.settings.next = g.id; saveGame_(old);   // the other players' screens move on to it
@@ -1146,6 +1151,35 @@ function ttPoint(email, id, team, seq) {
 }
 
 // ----------------------------------------------------------------------------
+// Car race: everyone drives their own car in their own browser (src/race.js); the host's browser runs the robots,
+// shares where every car is, and reports the finishing order here.
+// ----------------------------------------------------------------------------
+function raceSettings_(set, o) {
+  set.track = ['city', 'night', 'beach'].indexOf(String(o.track)) !== -1 ? String(o.track) : 'city';
+  const laps = Number(o.laps); set.laps = laps === 2 || laps === 5 ? laps : 3;
+  set.diff = ['easy', 'hard'].indexOf(String(o.diff)) !== -1 ? String(o.diff) : 'normal';
+  set.fill = o.fill !== false;   // extra robot cars to make a grid of six
+}
+/** The host's browser reports the finishing order (seats, first place first). Only the host can, once. */
+function raceFinish(email, id, order, times) {
+  return lockRun_(function () {
+    const g = must_(id);
+    if (g.type !== 'race') throw new Error('This is not a race.');
+    if (g.status !== 'ACTIVE') return { ok: true, game: pub_(g) };
+    if (String(g.createdBy).toLowerCase() !== String(email).toLowerCase()) throw new Error('Only the host keeps the results.');
+    const seen = {}, places = [];
+    (Array.isArray(order) ? order : []).forEach(function (v) { const i = Number(v); if (i >= 0 && i < g.players.length && !seen[i]) { seen[i] = true; places.push(i); } });
+    g.players.forEach(function (p, i) { if (!seen[i]) places.push(i); });
+    g.state.places = places;
+    g.state.times = (Array.isArray(times) ? times : []).slice(0, g.players.length).map(function (t) { t = Number(t); return t > 0 && t < 36000 ? Math.round(t * 100) / 100 : 0; });
+    const w = places[0];
+    finish_(g, [w], g.players[w].name + ' won the race' + (g.state.times[w] ? ' in ' + raceFmt_(g.state.times[w]) : ''));
+    return { ok: true, game: pub_(g) };
+  });
+}
+function raceFmt_(t) { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); }
+
+// ----------------------------------------------------------------------------
 // Chess (moves are validated by chess.js in the browsers)
 // ----------------------------------------------------------------------------
 /** Whose turn it is. The board position (FEN) is the truth, the stored turn is only a fallback. */
@@ -1224,6 +1258,15 @@ function resignGame(email, id) {
       return { ok: true, game: pub_(g) };
     }
     if (g.type === 'chess') { const w = idx === 0 ? 1 : 0; finish_(g, [w], me.name + ' resigned. ' + g.players[w].name + ' won'); return { ok: true, game: pub_(g) }; }
+    if (g.type === 'race') {   // leaving a race: the others race on; with no player left it ends
+      if (me.resigned) return { ok: true, game: pub_(g) };
+      me.resigned = true;
+      const left = g.players.map(function (p, i) { return i; }).filter(function (i) { return !g.players[i].bot && !g.players[i].resigned; });
+      if (!left.length) { const w = g.players.findIndex(function (p) { return p.bot; }); if (w !== -1) finish_(g, [w], me.name + ' left. ' + g.players[w].name + ' won'); else draw_(g, 'Everyone left the race'); }
+      else if (left.length === 1 && g.players.every(function (p) { return !p.bot; })) finish_(g, left, me.name + ' left the race. ' + g.players[left[0]].name + ' won');
+      else saveGame_(g);
+      return { ok: true, game: pub_(g) };
+    }
     if (g.type === 'tt') {
       const wt = idx % 2 === 0 ? 1 : 0, winners = ttTeamSeats_(g, wt);
       g.state.phase = 'over'; g.state.winnerTeam = wt;

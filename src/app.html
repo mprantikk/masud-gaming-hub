@@ -864,6 +864,8 @@
     .ro-list li { display: grid; grid-template-columns: 14px 1fr auto; column-gap: 8px; align-items: center; padding: 7px 10px; border-radius: 12px; background: #f4f6fb; font-size: 14px; counter-increment: ro; }
     .ro-list li.me { background: linear-gradient(135deg, #eef3ff, #f3edff); box-shadow: inset 0 0 0 2px #8a63ff55; font-weight: 800; }
     .ro-list li i { width: 12px; height: 12px; border-radius: 4px; } .ro-list li small { grid-column: 2 / -1; color: var(--muted); font-size: 11px; }
+    .ro-bet { margin: 10px 0 0; text-align: center; font-weight: 700; color: #3b2f9a; }
+    .race-friends { width: 100%; margin-top: 8px; min-height: 46px; }
     .ro-btns { display: flex; gap: 8px; margin-top: 12px; } .ro-btns .btn { flex: 1; }
     @media (max-width: 620px) { .race-tracks { grid-template-columns: 1fr; } .race-hero canvas { width: 110px; height: 70px; } }
     @media (prefers-reduced-motion: reduce) {
@@ -1001,6 +1003,17 @@
             <label class="field-label">Starting money 💰</label>
             <select id="monoCash" class="field"><option value="5000">৳50 crore (tight)</option><option value="10000" selected>৳100 crore 💰</option><option value="15000">৳150 crore</option><option value="20000">৳200 crore (rich)</option></select>
           </div>
+          <div id="raceOpts" class="hidden">
+            <label class="field-label"><span class="step">1</span> Track</label>
+            <select id="raceTrack" class="field"><option value="city">🏙️ Dhaka Expressway (day)</option><option value="night">🌉 Hatirjheel Night</option><option value="beach">🌅 Marine Drive Sunset</option></select>
+            <label class="field-label">Laps</label>
+            <select id="raceLapsL" class="field"><option value="2">2 laps</option><option value="3" selected>3 laps</option><option value="5">5 laps</option></select>
+            <label class="field-label">Drivers</label>
+            <select id="raceCount" class="field" onchange="lobbyChanged()"><option value="2">2 drivers</option><option value="3">3 drivers</option><option value="4" selected>4 drivers</option></select>
+            <label class="field-label">Robot level <span class="tiny">(for robot drivers)</span></label>
+            <select id="raceDiffL" class="field"><option value="easy">Easy 🙂</option><option value="normal" selected>Normal 😐</option><option value="hard">Hard 😤</option></select>
+            <label class="check-row" style="display:flex;gap:10px;align-items:center;margin:6px 0 2px;cursor:pointer"><input type="checkbox" id="raceFill" checked style="width:20px;height:20px"> <span>Fill the grid with robot cars <span class="tiny">(6 cars in all)</span></span></label>
+          </div>
           <div id="ttOpts" class="hidden">
             <label class="field-label"><span class="step">1</span> Game mode</label>
             <select id="ttMode" class="field" onchange="lobbyChanged()">
@@ -1102,7 +1115,7 @@
         <div class="topbar">
           <button class="btn btn-subtle" type="button" onclick="leaveView()">← Menu</button>
           <h2>🏎️ Car Race</h2>
-          <span class="tiny">vs robots</span>
+          <span class="tiny" id="raceSub">vs robots</span>
         </div>
         <div id="raceRoot"></div>
       </section>
@@ -1761,12 +1774,55 @@
     function retryJoin() { if (joinId) openRoom(joinId, true); }
 
     // ================= portal =================
-    function showPortal() { stopPolling(); clearTimeout(botTimer); ttStop(); if (window.HubRace) HubRace.stop(); game = null; gameId = ''; ludo = null; busy = false; fxBusy = false; clearFx(); $('resultModal').classList.add('hidden'); show('portal'); loadHome(); }
+    function showPortal() { stopPolling(); clearTimeout(botTimer); ttStop(); raceStop(); if (window.HubRace) HubRace.stop(); game = null; gameId = ''; ludo = null; busy = false; fxBusy = false; clearFx(); $('resultModal').classList.add('hidden'); show('portal'); loadHome(); }
     function leaveView() { showPortal(); }
-    /** The car race runs on this device only: no match, no link. */
+    const raceCelebrate = () => { try { confettiBurst(90); emojiShower(28, ['🏆', '🏁', '🚗', '✨', '🥳']); sfx.cheer(); } catch (e) { /* effects only */ } };
+    /** The car race: alone against robots on this device, or "Race with friends", which makes a match with a link. */
     function showRace() {
-      stopPolling(); clearTimeout(botTimer); ttStop(); game = null; gameId = ''; show('raceView');
-      HubRace.open($('raceRoot'), { name: (profile && profile.name) || 'You', celebrate: () => { try { confettiBurst(90); emojiShower(28, ['🏆', '🏁', '🚗', '✨', '🥳']); sfx.cheer(); } catch (e) { /* effects only */ } } });
+      stopPolling(); clearTimeout(botTimer); ttStop(); raceStop(); game = null; gameId = ''; show('raceView'); $('raceSub').textContent = 'vs robots';
+      HubRace.open($('raceRoot'), { name: (profile && profile.name) || 'You', celebrate: raceCelebrate, onMulti: o => {
+        HubRace.stop(); showLobby('race'); $('raceTrack').value = o.track; $('raceLapsL').value = String(o.laps); $('raceDiffL').value = o.diff;
+      } });
+    }
+    // ---- a race with friends: everyone drives on their own device; the live channel shares the cars ----
+    let raceNet = null;
+    const RACE_TRACK = { city: 'Dhaka Expressway', night: 'Hatirjheel Night', beach: 'Marine Drive Sunset' };
+    const RACE_COLS = ['#e63946', '#2f6fdf', '#f4c430', '#2bb673'], RACE_KINDS = ['sedan', 'hatch', 'coupe', 'sedan'];
+    const RACE_FILL = [['Robo Max 🤖', '#8a63ff', 'sedan'], ['Nila', '#17a2b8', 'hatch'], ['Tuntun', '#ff8c42', 'sedan'], ['Bijli ⚡', '#3a3f4b', 'coupe'], ['Shapla 🌸', '#e84393', 'hatch'], ['Tiger 🐯', '#6c757d', 'coupe'], ['Rocket 🚀', '#00a8a8', 'sedan']];
+    function raceModeLabel(g) { const st = g.settings || {}; return (RACE_TRACK[st.track] || 'Race') + ' · ' + (st.laps || 3) + ' laps' + (st.fill !== false ? ' · 6 cars' : ''); }
+    function raceStop() {
+      if (!raceNet) return; const r = raceNet; raceNet = null;
+      if (r.rt) r.rt.close(); if (r.isHost) HubNet.rtHostStop(r.gid);
+      if (window.HubRace && HubRace.isMatch(r.gid)) HubRace.stop();
+    }
+    /** The same grid on every device: robots in front, then the drivers in seat order; only "me" differs. */
+    function raceGrid(g, seat) {
+      const set = g.settings || {}, robots = [], drivers = [];
+      g.players.forEach((p, i) => {
+        const e = { id: 's' + i, seat: i, key: String(p.email || '').toLowerCase(), name: p.name || 'Driver ' + (i + 1), color: RACE_COLS[i % 4], kind: RACE_KINDS[i % 4], ai: !!p.bot, me: i === seat };
+        (p.bot ? robots : drivers).push(e);
+      });
+      const extra = set.fill !== false ? Math.max(0, 6 - g.players.length) : 0;
+      const taken = g.players.map(p => String(p.name || '').toLowerCase()), free = RACE_FILL.filter(f => taken.indexOf(f[0].toLowerCase()) === -1 && !taken.some(t => t && f[0].toLowerCase().indexOf(t) === 0));
+      for (let k = 0; k < extra; k++) { const f = free[k % free.length]; robots.push({ id: 'r' + k, seat: null, name: f[0], color: f[1], kind: f[2], ai: true }); }
+      return robots.concat(drivers).map((e, k, all) => Object.assign(e, { slot: all.length - 1 - k }));
+    }
+    function renderRace(g) {
+      const seat = mySeat(g);
+      if (seat === -1) { setMessage('Only the drivers of this race can open it.'); stopPolling(); showPortal(); return; }
+      if (g.status !== 'ACTIVE' || (raceNet && raceNet.gid === g.id && HubRace.isMatch(g.id))) return;
+      raceStop();
+      const isHost = !HubNet.isRemote(g.id), r = { gid: g.id, isHost: isHost, rt: null };
+      const match = { gid: g.id, isHost: isHost, track: g.settings.track, laps: g.settings.laps, diff: g.settings.diff, seed: g.state.seed, bet: g.bet, grid: raceGrid(g, seat),
+        broadcast: m => HubNet.rtBroadcast(g.id, m), send: m => { if (r.rt) r.rt.send(m); },
+        onFinish: async (seats, times) => { try { await callServer('raceFinish', meKey, g.id, seats, times); } catch (e) { setMessage(e.message); } },
+        onAgain: async () => { try { const x = await callServer('rematch', meKey, g.id); await openRoom(x.id); } catch (e) { setMessage(e.message); } },
+        onMenu: () => showPortal() };
+      if (isHost) HubNet.rtHost(g.id, (key, m) => HubRace.recv(key, m));
+      else r.rt = HubNet.rtOpen(g.id, m => HubRace.recv(null, m), () => {});
+      raceNet = r;
+      $('raceSub').textContent = '👥 with friends';
+      HubRace.open($('raceRoot'), { name: (profile && profile.name) || 'You', celebrate: raceCelebrate, match: match });
     }
     let lastLeaders = null;
     function paintLeaders(list) {
@@ -1774,7 +1830,7 @@
       list.forEach((u, i) => { const d = document.createElement('div'); d.innerHTML = `<span class="rank">${['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="av"></span><span class="nm">${esc(u.name)}</span><span class="tiny">${u.played} played</span><span class="badge gold">🏆 ${u.wins}</span>`;
         d.querySelector('.av').replaceWith(seatAvatar({ email: u.email, avatar: u.avatar, name: u.name })); lb.appendChild(d); });
     }
-    const GAME_ICON = { ludo: '🎲', chess: '♟', t29: '🃏', mono: '🏙️', tt: '🏓' }, GAME_NAME = { ludo: 'Ludo', chess: 'Chess', t29: 'Twenty-Nine', mono: 'Monopoly', tt: 'Table Tennis' };
+    const GAME_ICON = { ludo: '🎲', chess: '♟', t29: '🃏', mono: '🏙️', tt: '🏓', race: '🏎️' }, GAME_NAME = { ludo: 'Ludo', chess: 'Chess', t29: 'Twenty-Nine', mono: 'Monopoly', tt: 'Table Tennis', race: 'Car Race' };
     async function loadHome() {
       try {
         const h = await callServer('getHome', meKey);   // this device's matches plus the ones friends host
@@ -1803,14 +1859,14 @@
     }
     function showLobby(type) {
       lobby.type = type; lobby.slots = []; $('betText').value = ''; $('lobbyTitle').textContent = GAME_ICON[type] + ' ' + GAME_NAME[type] + ' match';
-      $('ludoOpts').classList.toggle('hidden', type !== 'ludo'); $('monoOpts').classList.toggle('hidden', type !== 'mono'); $('chessOpts').classList.toggle('hidden', type !== 'chess'); $('ttOpts').classList.toggle('hidden', type !== 'tt'); if (type === 'tt') $('ttLevel').value = store.get('mgh_ttlevel') || '2'; if (type === 'chess') $('chessHints').checked = false; $('botBtn').classList.toggle('hidden', false);
+      $('ludoOpts').classList.toggle('hidden', type !== 'ludo'); $('monoOpts').classList.toggle('hidden', type !== 'mono'); $('chessOpts').classList.toggle('hidden', type !== 'chess'); $('ttOpts').classList.toggle('hidden', type !== 'tt'); $('raceOpts').classList.toggle('hidden', type !== 'race'); if (type === 'tt') $('ttLevel').value = store.get('mgh_ttlevel') || '2'; if (type === 'chess') $('chessHints').checked = false; $('botBtn').classList.toggle('hidden', false);
       const hint = $('gameHint'); hint.classList.toggle('hidden', type !== 't29');
       if (type === 't29') hint.textContent = 'You and the player opposite you (your partner) play against the other two. Seats nobody takes are filled by robots.';
       if (type === 'tt') $('ttMode').value = 'CLASSIC';
       renderBetChips(); lobbyChanged(); show('lobby');
     }
     function lobbyMode() { return lobby.type === 'ludo' ? $('ludoMode').value : lobby.type === 'mono' ? $('monoMode').value : lobby.type === 'tt' ? $('ttMode').value : 'CLASSIC'; }
-    function lobbyCount() { if (lobby.type === 'chess') return 2; if (lobby.type === 't29') return 4; if (lobby.type === 'tt') return lobbyMode() === 'TEAM' ? 4 : 2; if (lobby.type === 'mono') return Number($('monoCount').value); return lobbyMode() === 'TEAM' ? 4 : Number($('ludoCount').value); }
+    function lobbyCount() { if (lobby.type === 'chess') return 2; if (lobby.type === 't29') return 4; if (lobby.type === 'tt') return lobbyMode() === 'TEAM' ? 4 : 2; if (lobby.type === 'mono') return Number($('monoCount').value); if (lobby.type === 'race') return Number($('raceCount').value); return lobbyMode() === 'TEAM' ? 4 : Number($('ludoCount').value); }
     function lobbyChanged() {
       const team = lobbyMode() === 'TEAM' && lobby.type === 'ludo'; if (team) $('ludoCount').value = '4';
       $('ludoCount').disabled = team; $('teamHint').classList.toggle('hidden', !team);
@@ -1823,7 +1879,7 @@
       const colors = SEAT_COLORS(n + 1);
       $('slotsLabel').innerHTML = '<span class="step">2</span> ' + (lobby.type === 'chess' ? 'Your opponent' : lobby.type === 'ludo' ? 'Players (you are Red 🔴)' : 'Players');
       lobby.slots.forEach((s, i) => {
-        const color = colors[i + 1], label = lobby.type === 'chess' || (lobby.type === 'tt' && !team) ? 'Opponent' : lobby.type === 't29' ? ['Opponent 1', 'Your partner 🤝', 'Opponent 2'][i] : team ? ['Opponent 1', 'Your teammate 🤝', 'Opponent 2'][i] : 'Player ' + (i + 2);
+        const color = colors[i + 1], label = lobby.type === 'race' ? 'Driver ' + (i + 2) : lobby.type === 'chess' || (lobby.type === 'tt' && !team) ? 'Opponent' : lobby.type === 't29' ? ['Opponent 1', 'Your partner 🤝', 'Opponent 2'][i] : team ? ['Opponent 1', 'Your teammate 🤝', 'Opponent 2'][i] : 'Player ' + (i + 2);
         const row = document.createElement('div'); row.className = 'slot';
         row.innerHTML = `<div class="who"><span class="dot" style="background:${lobby.type === 'tt' ? TT_COLORS[(i + 1) % 2] : 'var(--' + (color || 'accent') + ')'}"></span>${label}</div><div class="inputs"><select class="field kind"><option value="open">👋 Friend (joins with the link)</option><option value="bot">🤖 Robot</option></select></div>`;
         const kind = row.querySelector('.kind'); kind.value = s.kind; kind.onchange = () => { s.kind = kind.value; }; box.appendChild(row);
@@ -1837,7 +1893,7 @@
       const slots = lobby.slots.map(s => forceBots || s.kind === 'bot' ? { bot: true } : { open: true });
       try {
         setMessage('Creating your match...');
-        const r = await callServer('createRoom', meKey, { type: lobby.type, mode: lobbyMode(), playerCount: lobbyCount(), bet: $('betText').value.trim(), hints: lobby.type === 'chess' && $('chessHints').checked, bestOf: lobby.type === 'tt' ? Number($('ttBest').value) : 0, level: lobby.type === 'tt' ? Number($('ttLevel').value) : 0, cash: lobby.type === 'mono' ? Number($('monoCash').value) : 0, slots }); sfx.pop();
+        const r = await callServer('createRoom', meKey, { type: lobby.type, mode: lobbyMode(), playerCount: lobbyCount(), bet: $('betText').value.trim(), hints: lobby.type === 'chess' && $('chessHints').checked, bestOf: lobby.type === 'tt' ? Number($('ttBest').value) : 0, level: lobby.type === 'tt' ? Number($('ttLevel').value) : 0, cash: lobby.type === 'mono' ? Number($('monoCash').value) : 0, track: $('raceTrack').value, laps: Number($('raceLapsL').value), diff: $('raceDiffL').value, fill: $('raceFill').checked, slots }); sfx.pop();
         await openRoom(r.id);
       } catch (e) { setMessage(e.message); }
     }
@@ -1901,7 +1957,9 @@
       if (g.status === 'CANCELLED') { setMessage('This match was cancelled: ' + g.result); stopPolling(); showPortal(); return; }
       myCards = g.mine || null;
       if (tt && (g.type !== 'tt' || g.id !== tt.gid)) ttStop();
-      if (g.type === 'tt') { if ($('ttView').classList.contains('hidden')) show('ttView'); renderTT(g); }
+      if (raceNet && (g.type !== 'race' || g.id !== raceNet.gid)) raceStop();
+      if (g.type === 'race') { if ($('raceView').classList.contains('hidden')) show('raceView'); renderRace(g); }
+      else if (g.type === 'tt') { if ($('ttView').classList.contains('hidden')) show('ttView'); renderTT(g); }
       else if (g.type === 'ludo') { if ($('ludoView').classList.contains('hidden')) show('ludoView'); await renderLudoGame(g); }
       else if (g.type === 't29') { if ($('t29View').classList.contains('hidden')) show('t29View'); await renderT29(g); }
       else if (g.type === 'mono') { if ($('monoView').classList.contains('hidden')) show('monoView'); await renderMono(g); }
@@ -1913,10 +1971,10 @@
         if (next && sawLive[g.id] && mySeat(g) !== -1 && gameId === g.id && !movedOn[g.id]) {   // a player asked for a rematch: it has started, go there
           movedOn[g.id] = true; $('resultModal').classList.add('hidden'); setMessage('Rematch! 🔁'); setTimeout(() => { if (gameId === g.id) openRoom(next); }, 0); return;
         }
-        showResult(g);
+        if (!(g.type === 'race' && window.HubRace && HubRace.isMatch(g.id))) showResult(g);
         // I played this match here: keep looking for a while, in case the other player asks for a rematch
         if (!sawLive[g.id] || mySeat(g) === -1 || Date.now() - (finishedAt[g.id] = finishedAt[g.id] || Date.now()) > 15 * 60000) stopPolling();
-      } else if (g.type === 't29' || g.type === 'mono') scheduleExtraBot(); else if (g.type === 'chess') scheduleChessBot(); else if (g.type !== 'tt') scheduleBot();
+      } else if (g.type === 't29' || g.type === 'mono') scheduleExtraBot(); else if (g.type === 'chess') scheduleChessBot(); else if (g.type !== 'tt' && g.type !== 'race') scheduleBot();
     }
 
     // ================= waiting room =================
@@ -1927,7 +1985,7 @@
       const g = game; if (!g) return;
       $('roomTitle').textContent = GAME_ICON[g.type] + ' ' + GAME_NAME[g.type];
       $('roomBet').textContent = betLabel(g);
-      $('roomMode').textContent = g.type === 't29' ? '2 teams' : g.type === 'tt' ? (g.mode === 'TEAM' ? '2 vs 2' : '1 vs 1') + ' · ' + ttBestLabel(g.settings) + (g.players.some(p => p.bot) ? ' · ' + TT_LEVELS[ttLevelOf(g)] + ' robots' : '') : g.mode === 'TEAM' ? '2v2 Team' : g.mode === 'QUICK' ? 'Quick' : 'Classic';
+      $('roomMode').textContent = g.type === 'race' ? raceModeLabel(g) : g.type === 't29' ? '2 teams' : g.type === 'tt' ? (g.mode === 'TEAM' ? '2 vs 2' : '1 vs 1') + ' · ' + ttBestLabel(g.settings) + (g.players.some(p => p.bot) ? ' · ' + TT_LEVELS[ttLevelOf(g)] + ' robots' : '') : g.mode === 'TEAM' ? '2v2 Team' : g.mode === 'QUICK' ? 'Quick' : 'Classic';
       const box = $('roomSeats'); box.innerHTML = '';
       g.players.forEach((p, i) => {
         const d = document.createElement('div'); d.className = 'seat ' + (p.status === 'accepted' ? 'ready' : p.status === 'open' ? 'open' : '');

@@ -864,6 +864,8 @@
     .ro-list li { display: grid; grid-template-columns: 14px 1fr auto; column-gap: 8px; align-items: center; padding: 7px 10px; border-radius: 12px; background: #f4f6fb; font-size: 14px; counter-increment: ro; }
     .ro-list li.me { background: linear-gradient(135deg, #eef3ff, #f3edff); box-shadow: inset 0 0 0 2px #8a63ff55; font-weight: 800; }
     .ro-list li i { width: 12px; height: 12px; border-radius: 4px; } .ro-list li small { grid-column: 2 / -1; color: var(--muted); font-size: 11px; }
+    .ro-bet { margin: 10px 0 0; text-align: center; font-weight: 700; color: #3b2f9a; }
+    .race-friends { width: 100%; margin-top: 8px; min-height: 46px; }
     .ro-btns { display: flex; gap: 8px; margin-top: 12px; } .ro-btns .btn { flex: 1; }
     @media (max-width: 620px) { .race-tracks { grid-template-columns: 1fr; } .race-hero canvas { width: 110px; height: 70px; } }
     @media (prefers-reduced-motion: reduce) {
@@ -1001,6 +1003,17 @@
             <label class="field-label">Starting money 💰</label>
             <select id="monoCash" class="field"><option value="5000">৳50 crore (tight)</option><option value="10000" selected>৳100 crore 💰</option><option value="15000">৳150 crore</option><option value="20000">৳200 crore (rich)</option></select>
           </div>
+          <div id="raceOpts" class="hidden">
+            <label class="field-label"><span class="step">1</span> Track</label>
+            <select id="raceTrack" class="field"><option value="city">🏙️ Dhaka Expressway (day)</option><option value="night">🌉 Hatirjheel Night</option><option value="beach">🌅 Marine Drive Sunset</option></select>
+            <label class="field-label">Laps</label>
+            <select id="raceLapsL" class="field"><option value="2">2 laps</option><option value="3" selected>3 laps</option><option value="5">5 laps</option></select>
+            <label class="field-label">Drivers</label>
+            <select id="raceCount" class="field" onchange="lobbyChanged()"><option value="2">2 drivers</option><option value="3">3 drivers</option><option value="4" selected>4 drivers</option></select>
+            <label class="field-label">Robot level <span class="tiny">(for robot drivers)</span></label>
+            <select id="raceDiffL" class="field"><option value="easy">Easy 🙂</option><option value="normal" selected>Normal 😐</option><option value="hard">Hard 😤</option></select>
+            <label class="check-row" style="display:flex;gap:10px;align-items:center;margin:6px 0 2px;cursor:pointer"><input type="checkbox" id="raceFill" checked style="width:20px;height:20px"> <span>Fill the grid with robot cars <span class="tiny">(6 cars in all)</span></span></label>
+          </div>
           <div id="ttOpts" class="hidden">
             <label class="field-label"><span class="step">1</span> Game mode</label>
             <select id="ttMode" class="field" onchange="lobbyChanged()">
@@ -1102,7 +1115,7 @@
         <div class="topbar">
           <button class="btn btn-subtle" type="button" onclick="leaveView()">← Menu</button>
           <h2>🏎️ Car Race</h2>
-          <span class="tiny">vs robots</span>
+          <span class="tiny" id="raceSub">vs robots</span>
         </div>
         <div id="raceRoot"></div>
       </section>
@@ -1717,7 +1730,7 @@ function botSeat_(n) {
 }
 
 function newId_() { return (CONFIG.HOST_TAG ? CONFIG.HOST_TAG + '-' : '') + 'g' + Utilities.getUuid().replace(/-/g, '').substring(0, 11); }
-function gameTitle_(g) { return ({ ludo: 'Ludo', chess: 'Chess', t29: 'Twenty-Nine (29)', mono: 'Monopoly', tt: 'Table Tennis' }[g.type] || 'a game') + (g.mode === 'TEAM' ? ' (2v2 teams)' : g.mode === 'QUICK' ? ' (quick)' : ''); }
+function gameTitle_(g) { return ({ ludo: 'Ludo', chess: 'Chess', t29: 'Twenty-Nine (29)', mono: 'Monopoly', tt: 'Table Tennis', race: 'Car Race' }[g.type] || 'a game') + (g.mode === 'TEAM' ? ' (2v2 teams)' : g.mode === 'QUICK' ? ' (quick)' : ''); }
 
 /**
  * opts: { type:'ludo'|'chess'|'t29'|'mono'|'tt', mode:'CLASSIC'|'QUICK'|'TEAM', playerCount, bet, bestOf (tt: 1, 3, 5 or 7), level (tt robots: 1 easy, 2 medium, 3 hard),
@@ -1730,11 +1743,12 @@ function createRoom(email, opts) {
     opts = opts || {};
     const me = ensureUser_(email);
     const type = String(opts.type || '').toLowerCase();
-    if (['ludo', 'chess', 't29', 'mono', 'tt'].indexOf(type) === -1) throw new Error('Please pick a game.');
+    if (['ludo', 'chess', 't29', 'mono', 'tt', 'race'].indexOf(type) === -1) throw new Error('Please pick a game.');
     let mode = String(opts.mode || 'CLASSIC').toUpperCase();
     if (type === 'chess' || type === 't29') mode = 'CLASSIC';
     if (type === 'mono' && mode !== 'QUICK') mode = 'CLASSIC';
     if (type === 'tt' && mode !== 'TEAM') mode = 'CLASSIC';   // table tennis: CLASSIC = 1v1, TEAM = 2v2 doubles
+    if (type === 'race') mode = 'CLASSIC';
     if (['CLASSIC', 'QUICK', 'TEAM'].indexOf(mode) === -1) throw new Error('Unknown game mode.');
     let count = type === 'chess' ? 2 : type === 't29' ? 4 : Math.max(2, Math.min(4, Math.floor(Number(opts.playerCount) || 4)));
     if (type === 'ludo' && mode === 'TEAM') count = 4;
@@ -1756,6 +1770,7 @@ function createRoom(email, opts) {
     const g = { id: newId_(), type: type, mode: mode, status: 'LOBBY', bet: clean_(opts.bet, CONFIG.MAX_BET_CHARS), createdBy: me.email, players: players, state: {},
       settings: { playerCount: count, hints: type === 'chess' && !!opts.hints }, chat: [], result: '', revision: 1, createdAt: nowMs_(), updatedAt: nowMs_() };
     if (type === 'tt') { g.settings.bestOf = ttBestOf_(opts.bestOf); g.settings.level = ttLevel_(opts.level); }
+    if (type === 'race') raceSettings_(g.settings, opts);
     if (type === 'mono') g.settings.cash = monoStartCash_(opts.cash);
     saveGame_(g, false);
     maybeAutoStart_(g);
@@ -1861,6 +1876,8 @@ function startNow_(g) {
     g.state = monoInit_(seats.length, g.mode, g.settings.cash); g.settings.playerCount = seats.length;
   } else if (g.type === 'tt') {
     g.state = ttInit_(seats.length, g.settings.bestOf); g.settings.playerCount = seats.length;
+  } else if (g.type === 'race') {
+    g.state = { seed: Math.floor(Math.random() * 99999) + 1, places: null }; g.settings.playerCount = seats.length;
   } else {
     g.state = { fen: 'start', moves: [], turn: 'w', lastMove: null };
     seats[0].color = 'white'; seats[1].color = 'black';
@@ -1901,6 +1918,7 @@ function rematch(email, id) {
       settings: { playerCount: players.length, hints: !!(old && old.settings && old.settings.hints) }, chat: [], result: '', revision: 1, createdAt: nowMs_(), updatedAt: nowMs_() };
     if (old.type === 'mono') g.settings.cash = monoStartCash_(old.settings && old.settings.cash);
     if (old.type === 'tt') { g.settings.bestOf = ttBestOf_(old.settings && old.settings.bestOf); g.settings.level = ttLevel_(old.settings && old.settings.level); }
+    if (old.type === 'race') raceSettings_(g.settings, old.settings || {});
     saveGame_(g, false);
     maybeAutoStart_(g);
     old.settings = old.settings || {}; old.settings.next = g.id; saveGame_(old);   // the other players' screens move on to it
@@ -2504,6 +2522,35 @@ function ttPoint(email, id, team, seq) {
 }
 
 // ----------------------------------------------------------------------------
+// Car race: everyone drives their own car in their own browser (src/race.js); the host's browser runs the robots,
+// shares where every car is, and reports the finishing order here.
+// ----------------------------------------------------------------------------
+function raceSettings_(set, o) {
+  set.track = ['city', 'night', 'beach'].indexOf(String(o.track)) !== -1 ? String(o.track) : 'city';
+  const laps = Number(o.laps); set.laps = laps === 2 || laps === 5 ? laps : 3;
+  set.diff = ['easy', 'hard'].indexOf(String(o.diff)) !== -1 ? String(o.diff) : 'normal';
+  set.fill = o.fill !== false;   // extra robot cars to make a grid of six
+}
+/** The host's browser reports the finishing order (seats, first place first). Only the host can, once. */
+function raceFinish(email, id, order, times) {
+  return lockRun_(function () {
+    const g = must_(id);
+    if (g.type !== 'race') throw new Error('This is not a race.');
+    if (g.status !== 'ACTIVE') return { ok: true, game: pub_(g) };
+    if (String(g.createdBy).toLowerCase() !== String(email).toLowerCase()) throw new Error('Only the host keeps the results.');
+    const seen = {}, places = [];
+    (Array.isArray(order) ? order : []).forEach(function (v) { const i = Number(v); if (i >= 0 && i < g.players.length && !seen[i]) { seen[i] = true; places.push(i); } });
+    g.players.forEach(function (p, i) { if (!seen[i]) places.push(i); });
+    g.state.places = places;
+    g.state.times = (Array.isArray(times) ? times : []).slice(0, g.players.length).map(function (t) { t = Number(t); return t > 0 && t < 36000 ? Math.round(t * 100) / 100 : 0; });
+    const w = places[0];
+    finish_(g, [w], g.players[w].name + ' won the race' + (g.state.times[w] ? ' in ' + raceFmt_(g.state.times[w]) : ''));
+    return { ok: true, game: pub_(g) };
+  });
+}
+function raceFmt_(t) { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); }
+
+// ----------------------------------------------------------------------------
 // Chess (moves are validated by chess.js in the browsers)
 // ----------------------------------------------------------------------------
 /** Whose turn it is. The board position (FEN) is the truth, the stored turn is only a fallback. */
@@ -2582,6 +2629,15 @@ function resignGame(email, id) {
       return { ok: true, game: pub_(g) };
     }
     if (g.type === 'chess') { const w = idx === 0 ? 1 : 0; finish_(g, [w], me.name + ' resigned. ' + g.players[w].name + ' won'); return { ok: true, game: pub_(g) }; }
+    if (g.type === 'race') {   // leaving a race: the others race on; with no player left it ends
+      if (me.resigned) return { ok: true, game: pub_(g) };
+      me.resigned = true;
+      const left = g.players.map(function (p, i) { return i; }).filter(function (i) { return !g.players[i].bot && !g.players[i].resigned; });
+      if (!left.length) { const w = g.players.findIndex(function (p) { return p.bot; }); if (w !== -1) finish_(g, [w], me.name + ' left. ' + g.players[w].name + ' won'); else draw_(g, 'Everyone left the race'); }
+      else if (left.length === 1 && g.players.every(function (p) { return !p.bot; })) finish_(g, left, me.name + ' left the race. ' + g.players[left[0]].name + ' won');
+      else saveGame_(g);
+      return { ok: true, game: pub_(g) };
+    }
     if (g.type === 'tt') {
       const wt = idx % 2 === 0 ? 1 : 0, winners = ttTeamSeats_(g, wt);
       g.state.phase = 'over'; g.state.winnerTeam = wt;
@@ -3634,7 +3690,7 @@ function monoBoardInfo() {
 }
 
 CONFIG.HOST_TAG = HubStore.hostTag;
-return { api: { login: login, getProfiles: getProfiles, listUsers: listUsers, getHome: getHome, registerPlayer: registerPlayer, getSummaries: getSummaries, getGame: getGame, createRoom: createRoom, joinRoom: joinRoom, declineRoom: declineRoom, removeSeat: removeSeat, startRoom: startRoom, cancelRoom: cancelRoom, rematch: rematch, ludoRoll: ludoRoll, ludoMove: ludoMove, ludoPair: ludoPair, ludoBot: ludoBot, ludoIdle: ludoIdle, ludoBotTurn: ludoBotTurn, ttPoint: ttPoint, chessMove: chessMove, chessBotMove: chessBotMove, resignGame: resignGame, react: react, t29Bid: t29Bid, t29Trump: t29Trump, t29Play: t29Play, t29ShowTrump: t29ShowTrump, t29PairCall: t29PairCall, t29NextHand: t29NextHand, t29Bot: t29Bot, monoAct: monoAct, monoBot: monoBot, monoDeal: monoDeal, monoBoardInfo: monoBoardInfo }, CONFIG: CONFIG, save: HubStore.save, rid: HubStore.rid };
+return { api: { login: login, getProfiles: getProfiles, listUsers: listUsers, getHome: getHome, registerPlayer: registerPlayer, getSummaries: getSummaries, getGame: getGame, createRoom: createRoom, joinRoom: joinRoom, declineRoom: declineRoom, removeSeat: removeSeat, startRoom: startRoom, cancelRoom: cancelRoom, rematch: rematch, ludoRoll: ludoRoll, ludoMove: ludoMove, ludoPair: ludoPair, ludoBot: ludoBot, ludoIdle: ludoIdle, ludoBotTurn: ludoBotTurn, ttPoint: ttPoint, raceFinish: raceFinish, chessMove: chessMove, chessBotMove: chessBotMove, resignGame: resignGame, react: react, t29Bid: t29Bid, t29Trump: t29Trump, t29Play: t29Play, t29ShowTrump: t29ShowTrump, t29PairCall: t29PairCall, t29NextHand: t29NextHand, t29Bot: t29Bot, monoAct: monoAct, monoBot: monoBot, monoDeal: monoDeal, monoBoardInfo: monoBoardInfo }, CONFIG: CONFIG, save: HubStore.save, rid: HubStore.rid };
 })();
 </script>
   <script>
@@ -4507,12 +4563,28 @@ window.HubNet = (function () {
   function newRace(trackId, opts) {
     opts = opts || {};
     const tr = buildTrack(trackId), laps = clamp(opts.laps | 0 || 3, 1, 9), diff = DIFF[opts.diff] ? opts.diff : 'normal', r = rng((opts.seed || 1) * 977 + 13);
-    const cars = [{ me: true, name: opts.name || 'You', color: '#c9ced6', kind: 'axio', dist: -5 * 700, x: -0.45, speed: 0, lap: 0, laps: [], lapStart: 0, fin: 0, batt: 0.6, mode: 'EV', gear: 1, steer: 0, rpm: 1100 }];
     const [lo, hi] = DIFF[diff];
-    AI.forEach((a, i) => cars.push({ name: a.name, color: a.color, kind: a.kind, dist: -i * 700, x: i % 2 ? 0.45 : -0.45, line: (r() - 0.5) * 1.1, speed: 0, lap: 0, laps: [], lapStart: 0, fin: 0, skill: lo + (hi - lo) * (i === 0 ? 1 : r()), steer: 0 }));
+    const me = slot => ({ id: 'me', me: true, ai: false, name: opts.name || 'You', color: '#c9ced6', kind: 'axio', dist: -slot * 700, x: slot % 2 ? 0.45 : -0.45, speed: 0, lap: 0, laps: [], lapStart: 0, fin: 0, batt: 0.6, mode: 'EV', gear: 1, steer: 0, rpm: 1100 });
+    const robot = (a, slot, k, id) => ({ id: id, ai: true, name: a.name, color: a.color, kind: a.kind, dist: -slot * 700, x: slot % 2 ? 0.45 : -0.45, line: (r() - 0.5) * 1.1, speed: 0, lap: 0, laps: [], lapStart: 0, fin: 0, skill: lo + (hi - lo) * (k === 0 ? 1 : r()), steer: 0 });
+    let cars;
+    if (Array.isArray(opts.grid) && opts.grid.length) {
+      // a race with friends: grid = [{ id, slot, name, color, kind, me, ai }]: the same on every device, only "me" differs.
+      // The host runs the robots; on the other devices they are driven by the host's reports, like the other players.
+      cars = [];
+      opts.grid.forEach((g, k) => {
+        if (g.me) cars.unshift(Object.assign(me(g.slot), { id: g.id, name: g.name || 'You' }));
+        else if (g.ai) cars.push(Object.assign(robot({ name: g.name, color: g.color, kind: g.kind }, g.slot, k, g.id), { ai: !opts.guest, net: !!opts.guest }));
+        else cars.push({ id: g.id, net: true, human: true, name: g.name, color: g.color, kind: g.kind || 'sedan', dist: -g.slot * 700, x: g.slot % 2 ? 0.45 : -0.45, speed: 0, lap: 0, laps: [], lapStart: 0, fin: 0, steer: 0 });
+      });
+    } else {
+      cars = [me(5)];
+      AI.forEach((a, i) => cars.push(robot(a, i, i, 'r' + i)));
+    }
+    if (Array.isArray(opts.grid)) cars.forEach(c => { const g = opts.grid.find(x => x.id === c.id); if (g) { c.seat = g.seat; c.key = g.key; } });
+    cars.forEach(c => { c.nd = c.dist; c.nx = c.x; });
     const traffic = [];
     for (let i = 0; i < 9; i++) traffic.push({ kind: i % 3 === 0 ? 'bus' : 'cng', color: i % 3 === 0 ? '#d7263d' : '#1f9d55', dist: tr.L * (0.12 + i / 9 * 0.85), x: [-0.66, 0, 0.66][Math.floor(r() * 3)], speed: MAX * (0.26 + r() * 0.14), traffic: true });
-    return { track: tr, laps: laps, diff: diff, cars: cars, traffic: traffic, t: 0, phase: 'countdown', count: 3.2, raceT: 0, ev: [], doneT: 0, shake: 0 };
+    return { track: tr, laps: laps, diff: diff, cars: cars, traffic: traffic, t: 0, phase: opts.wait ? 'grid' : 'countdown', count: 3.2, raceT: 0, ev: [], doneT: 0, shake: 0, mp: !!opts.grid };
   }
 
   const kmhOf = v => (v / MAX) * KMH;
@@ -4536,6 +4608,7 @@ window.HubNet = (function () {
     st.t += dt; input = input || {};
     const tr = st.track, L = tr.L, P = st.cars[0];
     if (st.shake > 0) st.shake = Math.max(0, st.shake - dt * 2.5);
+    if (st.phase === 'grid') return;   // waiting for everyone to join
     if (st.phase === 'countdown') {
       const before = Math.ceil(st.count); st.count -= dt;
       if (Math.ceil(st.count) !== before && st.count > 0) st.ev.push({ t: 'count', n: Math.ceil(st.count) });
@@ -4598,9 +4671,17 @@ window.HubNet = (function () {
     P.rpm = rpmOf(kmh); P.braking = brake;
     P.dist += P.speed * dt; lapDone(st, P);
     // ---- robots ----
-    const PZ = P.dist;
+    const drivers = st.cars.filter(c => !c.ai), horns = drivers.filter(c => c.horn);
+    const PZ = drivers.reduce((a, c) => a + c.dist, 0) / drivers.length;
     for (let i = 1; i < st.cars.length; i++) {
       const c = st.cars[i];
+      if (c.net) {   // driven on another device: carry on at its speed and ease toward where it last said it was
+        c.nd += c.speed * dt;
+        if (Math.abs(c.nd - c.dist) > 3000) c.dist = c.nd; else c.dist += c.speed * dt + (c.nd - c.dist) * Math.min(1, dt * 5);
+        c.x += (c.nx - c.x) * Math.min(1, dt * 9);
+        continue;
+      }
+      if (!c.ai) continue;
       let ahead = 0; for (let k = 2; k < 40; k += 4) ahead = Math.max(ahead, Math.abs(segAt(tr, c.dist + k * SEG).curve));
       let target = MAX * c.skill * (1 - Math.min(0.16, ahead * 0.028));
       if (DIFF[st.diff][2]) { const gap = c.dist - PZ; if (gap < -3000) target *= 1.08; else if (gap > 5000) target *= 0.93; }
@@ -4609,8 +4690,7 @@ window.HubNet = (function () {
       // steer around whoever is slower just ahead
       let dodge = 0;
       // the horn: a robot just ahead of you moves over to let you by
-      const hd = zDiff(c.dist, P.dist, L);
-      if (P.horn && hd > 0 && hd < 4500 && Math.abs(c.x - P.x) < CAR_WX * 1.8) dodge = c.x >= P.x ? 1 : -1;
+      for (const h of horns) { const hd = zDiff(c.dist, h.dist, L); if (hd > 0 && hd < 4500 && Math.abs(c.x - h.x) < CAR_WX * 1.8) { dodge = c.x >= h.x ? 1 : -1; break; } }
       if (!dodge) for (const o of st.cars.concat(st.traffic)) {
         if (o === c) continue;
         const d = zDiff(o.dist, c.dist, L);
@@ -4626,16 +4706,19 @@ window.HubNet = (function () {
     }
     for (const c of st.traffic) {
       c.dist = mod(c.dist + c.speed * dt, L);
-      const hd = zDiff(c.dist, P.dist, L);   // buses and CNGs move over for the horn too, a little slower
-      if (P.horn && hd > 0 && hd < 4500 && Math.abs(c.x - P.x) < CAR_WX * 1.8) c.x = clamp(c.x + (c.x >= P.x ? 1 : -1) * dt * 0.8, -0.85, 0.85);
+      for (const h of horns) {   // buses and CNGs move over for the horn too, a little slower
+        const hd = zDiff(c.dist, h.dist, L);
+        if (hd > 0 && hd < 4500 && Math.abs(c.x - h.x) < CAR_WX * 1.8) { c.x = clamp(c.x + (c.x >= h.x ? 1 : -1) * dt * 0.8, -0.85, 0.85); break; }
+      }
     }
     // the end of the race
     if (P.fin && st.phase === 'race') { st.phase = 'done'; st.doneT = st.raceT; }
-    if (st.phase === 'done' && (st.cars.every(c => c.fin) || st.raceT - st.doneT > 7)) { st.phase = 'over'; st.ev.push({ t: 'over' }); }
+    if (!st.mp && st.phase === 'done' && (st.cars.every(c => c.fin) || st.raceT - st.doneT > 7)) { st.phase = 'over'; st.ev.push({ t: 'over' }); }
   }
 
   /** The running order: finished cars by time, then everyone else by distance. */
   function standings(st) {
+    if (st.order) { const by = {}; st.cars.forEach(c => { by[c.id] = c; }); const out = st.order.map(id => by[id]).filter(Boolean); st.cars.forEach(c => { if (out.indexOf(c) === -1) out.push(c); }); return out; }
     return st.cars.slice().sort((a, b) => (a.fin && b.fin ? a.fin - b.fin : a.fin ? -1 : b.fin ? 1 : b.dist - a.dist));
   }
   /** A finishing time for a car still on the road when the race ends (from its average speed so far). */
@@ -4867,13 +4950,13 @@ window.HubNet = (function () {
   function open(rootEl, opts) {
     stop(); opts = opts || {};
     const S = { root: rootEl, opts: opts, dead: false, raf: 0, cleanup: [], audio: null, st: null, keys: {}, touch: {}, autoGas: store.get('race_autogas') === '1', ctrl: store.get('race_ctrl') || 'tilt', tilt: null, tiltZero: null, wheel: 0, wheelHold: false, track: store.get('race_track') || 'city', laps: +(store.get('race_laps') || 3), diff: store.get('race_diff') || 'normal', fx: [], msg: null, paused: false };
-    cur = S;
+    cur = S; S.mp = opts.match || null; S.recv = (k, m) => recv(k, m);
     rootEl.innerHTML = '<div class="race-setup" id="raceSetup"></div><div class="race-stage hidden" id="raceStageBox"><canvas id="raceCanvas" aria-label="Car race: steer with the arrow keys or the buttons"></canvas>' +
       '<div class="race-bar"><button type="button" class="rb" id="racePause" aria-label="Pause">⏸</button><button type="button" class="rb" id="raceMute" aria-label="Sound"></button><button type="button" class="rb" id="raceFull" aria-label="Full screen">⛶</button></div>' +
       '<div class="race-over hidden" id="raceOver"></div>' +
       '<div class="race-touch" id="raceTouch"></div></div>';
     const q = s => rootEl.querySelector(s);
-    paintSetup();
+    if (S.mp) setTimeout(beginMatch, 0); else paintSetup();
 
     function paintSetup() {
       const box = q('#raceSetup'); box.classList.remove('hidden'); q('#raceStageBox').classList.add('hidden');
@@ -4886,14 +4969,16 @@ window.HubNet = (function () {
       h += '<label>Steering (phone) <select id="raceCtrl" class="field">' + [['tilt', '📱 Tilt the phone'], ['wheel', '🎡 Steering wheel'], ['buttons', '◀ ▶ Buttons']].map(([v, n]) => '<option value="' + v + '"' + (S.ctrl === v ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>';
       h += '<label class="ck"><input type="checkbox" id="raceAuto"' + (S.autoGas ? ' checked' : '') + '> Auto gas</label></div>';
       h += '<button type="button" class="btn btn-primary race-go" id="raceGo">🏁 Start race</button>';
+      if (opts.onMulti) h += '<button type="button" class="btn btn-subtle race-friends" id="raceFriends">👥 Race with friends (send a link)</button>';
       h += '<p class="tiny race-keys">Computer: ← → steer · ↑ gas · ↓ brake · Space e-Boost · H horn · P pause.<br>Phone: tilt (or the wheel) to steer, press the pedals: the lower you press, the harder. Press the middle of the wheel for the horn 📯: cars ahead move over.</p>';
       box.innerHTML = h;
       box.querySelectorAll('.race-track').forEach(b => b.onclick = () => { S.track = b.dataset.t; store.set('race_track', S.track); box.querySelectorAll('.race-track').forEach(x => x.classList.toggle('on', x === b)); });
-      q('#raceGo').onclick = () => {
+      const saveOpts = () => {
         S.laps = +q('#raceLaps').value; S.diff = q('#raceDiff').value; S.autoGas = q('#raceAuto').checked; S.ctrl = q('#raceCtrl').value;
         store.set('race_laps', S.laps); store.set('race_diff', S.diff); store.set('race_autogas', S.autoGas ? '1' : '0'); store.set('race_ctrl', S.ctrl);
-        if (S.ctrl === 'tilt' && isTouch()) { askTilt(); noTilt(); } begin();
       };
+      q('#raceGo').onclick = () => { saveOpts(); if (S.ctrl === 'tilt' && isTouch()) { askTilt(); noTilt(); } begin(); };
+      if (opts.onMulti) q('#raceFriends').onclick = () => { saveOpts(); opts.onMulti({ track: S.track, laps: +q('#raceLaps').value, diff: q('#raceDiff').value }); };
       const hc = q('#raceHeroCar'), hx = hc.getContext('2d'); hx.clearRect(0, 0, 300, 190);
       const sg = hx.createRadialGradient(150, 150, 10, 150, 150, 160); sg.addColorStop(0, '#ffffff'); sg.addColorStop(1, 'rgba(255,255,255,0)'); hx.fillStyle = sg; hx.fillRect(0, 0, 300, 190);
       drawCar(hx, 150, 172, 250, { kind: 'axio', color: '#c9ced6', braking: true }, false, 0);
@@ -4910,6 +4995,85 @@ window.HubNet = (function () {
       try { q('#raceStageBox').scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* old browser */ }
     }
     const isTouch = () => !!(root.matchMedia && root.matchMedia('(hover: none)').matches);
+
+    // ---- a race with friends: every device drives its own car; the host runs the robots and keeps the results ----
+    function beginMatch() {
+      const m = S.mp; if (S.dead || !m) return;
+      if (!S.audio) S.audio = makeAudio(); if (S.audio) S.audio.resume();
+      S.st = newRace(m.track, { laps: m.laps, diff: m.diff, seed: m.seed, grid: m.grid, guest: !m.isHost, wait: true, name: opts.name });
+      S.th = THEMES[S.st.track.def.theme]; S.back = null; S.fx = []; S.msg = null; S.paused = false; S.lastT = 0; S.acc = 0; S.bgOff = 0; S.newBest = false;
+      S.mpT0 = performance.now(); S.sendAt = 0; S.overSent = false;
+      q('#raceSetup').classList.add('hidden'); q('#raceStageBox').classList.remove('hidden'); q('#raceOver').classList.add('hidden');
+      q('#raceMute').textContent = S.audio && S.audio.muted ? '🔇' : '🔊'; q('#racePause').classList.add('hidden');
+      paintDeck(); S.tiltZero = null; S.wheel = 0;
+      if (S.ctrl === 'tilt' && isTouch()) { askTilt(); noTilt(); }
+      resize(); cancelAnimationFrame(S.raf); S.raf = requestAnimationFrame(frame);
+    }
+    const r1 = v => Math.round(v * 1000) / 1000;
+    const carMsg = c => [c.id, Math.round(c.dist), r1(c.x), Math.round(c.speed), r1(c.steer || 0), c.lap, c.fin ? Math.round(c.fin * 100) / 100 : 0, (c.boost ? 1 : 0) | (c.braking ? 2 : 0) | (c.horn ? 4 : 0)];
+    function takeCar(c, a) {   // a = carMsg(...) from another device
+      c.nd = a[1]; c.nx = a[2]; c.speed = a[3]; c.steer = a[4]; c.lap = a[5]; if (a[6] && !c.fin) c.fin = a[6];
+      c.boost = !!(a[7] & 1); c.braking = !!(a[7] & 2); c.horn = !!(a[7] & 4); c.seenAt = performance.now();
+    }
+    /** Messages from the network: the host gets the guests' cars, a guest gets everything from the host. */
+    function recv(fromKey, m) {
+      const st = S.st; if (!st || !S.mp || !m || typeof m !== 'object') return;
+      if (S.mp.isHost) {
+        if (m.t !== 'rc' || !Array.isArray(m.c)) return;
+        const c = st.cars.find(x => x.key && x.key === fromKey); if (c && !c.me) takeCar(c, m.c);
+        return;
+      }
+      if (m.t !== 'rs') return;
+      const P = st.cars[0];
+      if (st.phase === 'grid' && m.ph !== 'grid') st.phase = m.ph === 'countdown' ? 'countdown' : 'race';
+      if (st.phase === 'countdown' && m.ph === 'countdown') st.count = m.cn;
+      if (m.ph !== 'grid' && m.ph !== 'countdown') {
+        if (st.phase === 'countdown') { st.phase = 'race'; st.ev.push({ t: 'go' }); }
+        if (Math.abs(st.raceT - m.rt) > 0.5) st.raceT = m.rt;
+      }
+      (m.c || []).forEach(a => {
+        const c = st.cars.find(x => x.id === a[0]); if (!c) return;
+        if (c.me) {   // back in a race after a reload: carry on from where the host last saw my car
+          if (!S.resumed && st.raceT > 4 && P.speed === 0 && P.lap === 0 && a[1] > P.dist + 1000) { P.dist = a[1]; P.x = a[2]; P.lap = a[5]; P.fin = a[6] || 0; }
+          S.resumed = true; return;
+        }
+        takeCar(c, a);
+      });
+      if (m.o && !st.order) {
+        st.order = m.o; st.cars.forEach(c => { const t = m.tm && m.tm[c.id]; if (t && !c.fin) c.fin = t; });
+        if (st.phase !== 'over') { st.phase = 'over'; st.ev.push({ t: 'over' }); }
+      }
+    }
+    /** Each frame: send my car (guest) or the whole race (host) about 15 times a second; the host also starts and ends it. */
+    function netTick(now) {
+      const st = S.st, m = S.mp; if (!m || !st) return;
+      if (m.isHost) {
+        const humans = st.cars.filter(c => !c.ai && !c.me);
+        if (st.phase === 'grid') {
+          const ready = humans.every(c => c.seenAt), waited = now - S.mpT0;
+          if ((ready && waited > 1500) || waited > 15000) st.phase = 'countdown';
+        }
+        if ((st.phase === 'race' || st.phase === 'done') && !S.overSent) {
+          const drivers = st.cars.filter(c => !c.ai), live = drivers.filter(c => c.me || c.fin || now - (c.seenAt || 0) < 15000);
+          const firsts = drivers.filter(c => c.fin).map(c => c.fin), first = firsts.length ? Math.min.apply(null, firsts) : 0;
+          if ((live.length && live.every(c => c.fin)) || (first && st.raceT - first > 45)) finishMatch();
+        }
+      }
+      if (now - S.sendAt < 66) return; S.sendAt = now;
+      if (m.isHost) {
+        const msg = { t: 'rs', ph: st.phase, cn: Math.round(st.count * 100) / 100, rt: Math.round(st.raceT * 100) / 100, c: st.cars.map(carMsg) };
+        if (st.order) { msg.o = st.order; msg.tm = {}; st.cars.forEach(c => { if (c.fin) msg.tm[c.id] = c.fin; }); }
+        m.broadcast(msg);
+      } else m.send({ t: 'rc', c: carMsg(st.cars[0]) });
+    }
+    function finishMatch() {
+      const st = S.st, m = S.mp; S.overSent = true;
+      const list = standings(st); st.order = list.map(c => c.id);
+      st.phase = 'over'; st.ev.push({ t: 'over' });
+      const seats = [], times = [];
+      list.forEach(c => { if (c.seat != null) { seats.push(c.seat); times[c.seat] = c.fin || 0; } });
+      if (m.onFinish) m.onFinish(seats, times);
+    }
 
     // ---- input ----
     const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Space: 'boost', ShiftLeft: 'boost', ShiftRight: 'boost', KeyH: 'horn' };
@@ -4980,7 +5144,7 @@ window.HubNet = (function () {
       let d = S.tilt - (S.tiltZero || 0); if (Math.abs(d) < 2) return 0; d -= Math.sign(d) * 2;
       const v = clamp(d / 20, -1, 1); return Math.sign(v) * Math.pow(Math.abs(v), 1.3);   // gentle near the centre, sharp at the ends
     }
-    const togglePause = () => { if (!S.st || S.st.phase === 'over') return; S.paused = !S.paused; q('#racePause').textContent = S.paused ? '▶' : '⏸'; };
+    const togglePause = () => { if (!S.st || S.st.phase === 'over' || S.mp) return; S.paused = !S.paused; q('#racePause').textContent = S.paused ? '▶' : '⏸'; };
     q('#racePause').onclick = togglePause;
     q('#raceMute').onclick = () => { if (!S.audio) return; S.audio.mute(!S.audio.muted); q('#raceMute').textContent = S.audio.muted ? '🔇' : '🔊'; };
     // full screen: the stage always covers the whole screen itself (iPhone Safari has no full screen for pages),
@@ -5036,10 +5200,20 @@ window.HubNet = (function () {
     function showOver() {
       const st = S.st, box = q('#raceOver'), list = standings(st), me = st.cars[0], pos = list.indexOf(me) + 1;
       const key = 'race_best_' + st.track.id; let b = null; try { b = JSON.parse(store.get(key) || 'null') || {}; } catch (x) { b = {}; }
-      let rec = false; if (me.fin && (!b.race || me.fin < b.race)) { b.race = me.fin; rec = true; store.set(key, JSON.stringify(b)); }
+      let rec = false; if (!S.mp && me.fin && (!b.race || me.fin < b.race)) { b.race = me.fin; rec = true; store.set(key, JSON.stringify(b)); }
+      if (S.mp) rec = false;
       let h = '<div class="ro-card"><div class="ro-pos">' + (pos === 1 ? '🏆' : pos === 2 ? '🥈' : pos === 3 ? '🥉' : '🏁') + ' ' + ord(pos) + ' place</div>';
       h += '<div class="ro-sub">' + st.track.def.name + ' · ' + st.laps + ' laps' + (rec ? ' · <b>⭐ new record!</b>' : '') + '</div><ol class="ro-list">';
       list.forEach(c => { const best = c.laps.length ? Math.min.apply(null, c.laps) : null; h += '<li class="' + (c.me ? 'me' : '') + '"><i style="background:' + c.color + '"></i><span>' + esc(c.me ? c.name + ' (you)' : c.name) + '</span><b>' + (c.fin ? fmt(c.fin) : '~' + fmt(etaOf(st, c))) + '</b><small>' + (best ? 'best ' + fmt(best) : '') + '</small></li>'; });
+      if (S.mp) {
+        if (S.mp.bet) h += '</ol><p class="ro-bet">🤝 ' + (pos === 1 ? 'You win the bet: ' : 'Bet: ') + esc(S.mp.bet) + '</p><ol class="hidden">';
+        h += '</ol><div class="ro-btns"><button type="button" class="btn btn-primary" id="raceAgain">🔁 Rematch</button><button type="button" class="btn btn-subtle" id="raceHome">🏠 Menu</button></div></div>';
+        box.innerHTML = h; box.classList.remove('hidden');
+        q('#raceAgain').onclick = () => { if (S.mp.onAgain) S.mp.onAgain(); };
+        q('#raceHome').onclick = () => { if (S.mp.onMenu) S.mp.onMenu(); };
+        if (pos === 1 && opts.celebrate) opts.celebrate();
+        return;
+      }
       h += '</ol><div class="ro-btns"><button type="button" class="btn btn-primary" id="raceAgain">🔁 Race again</button><button type="button" class="btn btn-subtle" id="raceMenu">🗺️ Change track</button></div></div>';
       box.innerHTML = h; box.classList.remove('hidden');
       q('#raceAgain').onclick = begin; q('#raceMenu').onclick = () => { cancelAnimationFrame(S.raf); if (S.audio) { S.audio.update(st.cars[0], false); S.audio.horn(false); } paintSetup(); };
@@ -5058,6 +5232,7 @@ window.HubNet = (function () {
       if (!S.wheelHold && S.wheel) S.wheel = Math.abs(S.wheel) < 0.02 ? 0 : S.wheel * Math.pow(0.002, dt);   // the wheel springs back
       if (!keyed && isTouch()) { if (S.ctrl === 'wheel') input.steer = S.wheel; else if (S.ctrl === 'tilt') { const t = tiltSteer(); if (t != null) input.steer = t; } }
       const wv = q('#raceWheel svg') || q('.rt-minihorn svg'); if (wv) wv.style.transform = 'rotate(' + Math.round((S.ctrl === 'wheel' ? S.wheel : st.cars[0].steer) * 110) + 'deg)';
+      netTick(now);
       if (!S.paused && st.phase !== 'over') { S.acc += dt; let n = 0; while (S.acc >= STEP && n++ < 8) { step(st, STEP, input); S.acc -= STEP; } }
       while (st.ev.length) handle(st.ev.shift());
       if (S.audio) { S.audio.update(st.cars[0], !S.paused && st.phase !== 'countdown' && st.phase !== 'over'); S.audio.horn(input.horn && !S.paused); }
@@ -5134,6 +5309,12 @@ window.HubNet = (function () {
           const pc = mod(c.dist, SEG) / SEG, s1 = seg.p1.screen, s2 = seg.p2.screen, sc = s1.scale + (s2.scale - s1.scale) * pc;
           const cx = s1.x + (s2.x - s1.x) * pc + sc * c.x * ROAD_W * W / 2, cy = s1.y + (s2.y - s1.y) * pc;
           drawCar(ctx, cx, cy, sc * CAR_W * W / 2, c, th.night, c.steer || 0);
+          const cw = sc * CAR_W * W / 2;
+          if (st.mp && c.human && cw > 26) {   // a friend's car: their name above it
+            const fs = Math.max(10, Math.min(16, cw * 0.14)); ctx.font = '800 ' + Math.round(fs) + 'px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            const tw = ctx.measureText(c.name).width + 12, ty = cy - cw * 0.62 - fs; ctx.fillStyle = 'rgba(20,24,40,.72)'; rrect(ctx, cx - tw / 2, ty - fs * 0.75, tw, fs * 1.5, fs * 0.6); ctx.fill();
+            ctx.fillStyle = '#fff'; ctx.fillText(c.name, cx, ty); if (c.horn) { ctx.font = Math.round(fs * 1.3) + 'px system-ui'; ctx.fillText('📯', cx + tw / 2 + fs, ty); }
+          }
         });
         ctx.restore();
       }
@@ -5163,6 +5344,13 @@ window.HubNet = (function () {
 
     function hud(ctx, W, H) {
       const st = S.st, P = st.cars[0], small = W < 620, list = standings(st), pos = list.indexOf(P) + 1;
+      if (st.phase === 'grid') {
+        const humans = st.cars.filter(c => !c.ai && !c.net || c.human), here = S.mp && S.mp.isHost ? humans.filter(c => c.me || c.seenAt).length : 0;
+        ctx.fillStyle = 'rgba(20,24,40,.55)'; rrect(ctx, W / 2 - Math.min(W * 0.45, 230), H * 0.36, Math.min(W * 0.9, 460), 76, 18); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '900 ' + (small ? 18 : 22) + 'px system-ui,sans-serif';
+        ctx.fillText('🏁 Waiting for the drivers' + '.'.repeat(1 + Math.floor(st.t * 2 + performance.now() / 500) % 3), W / 2, H * 0.36 + 28);
+        ctx.font = '700 ' + (small ? 12 : 14) + 'px system-ui,sans-serif'; ctx.fillText(S.mp && S.mp.isHost ? here + ' of ' + humans.length + ' on the grid' : 'Connecting to the host', W / 2, H * 0.36 + 54);
+      }
       const pad = small ? 10 : 16, f = small ? 1 : 1.25;
       const glass = (x, y, w, h) => { ctx.fillStyle = 'rgba(255,255,255,.78)'; rrect(ctx, x, y, w, h, 14); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 1; ctx.stroke(); };
       // position, lap, time
@@ -5219,7 +5407,7 @@ window.HubNet = (function () {
     }
   }
 
-  root.HubRace = { open: open, stop: stop, state: () => (cur ? cur.st : null), ui: () => cur };   // state: for the browser tests
+  root.HubRace = { open: open, stop: stop, recv: (k, m) => { if (cur && cur.recv) cur.recv(k, m); }, isMatch: id => !!(cur && cur.mp && cur.mp.gid === id), state: () => (cur ? cur.st : null), ui: () => cur };   // state: for the browser tests
 })(typeof window !== 'undefined' ? window : this);
 </script>
   <script type="text/plain" id="app-src">
@@ -5758,12 +5946,55 @@ window.HubNet = (function () {
     function retryJoin() { if (joinId) openRoom(joinId, true); }
 
     // ================= portal =================
-    function showPortal() { stopPolling(); clearTimeout(botTimer); ttStop(); if (window.HubRace) HubRace.stop(); game = null; gameId = ''; ludo = null; busy = false; fxBusy = false; clearFx(); $('resultModal').classList.add('hidden'); show('portal'); loadHome(); }
+    function showPortal() { stopPolling(); clearTimeout(botTimer); ttStop(); raceStop(); if (window.HubRace) HubRace.stop(); game = null; gameId = ''; ludo = null; busy = false; fxBusy = false; clearFx(); $('resultModal').classList.add('hidden'); show('portal'); loadHome(); }
     function leaveView() { showPortal(); }
-    /** The car race runs on this device only: no match, no link. */
+    const raceCelebrate = () => { try { confettiBurst(90); emojiShower(28, ['🏆', '🏁', '🚗', '✨', '🥳']); sfx.cheer(); } catch (e) { /* effects only */ } };
+    /** The car race: alone against robots on this device, or "Race with friends", which makes a match with a link. */
     function showRace() {
-      stopPolling(); clearTimeout(botTimer); ttStop(); game = null; gameId = ''; show('raceView');
-      HubRace.open($('raceRoot'), { name: (profile && profile.name) || 'You', celebrate: () => { try { confettiBurst(90); emojiShower(28, ['🏆', '🏁', '🚗', '✨', '🥳']); sfx.cheer(); } catch (e) { /* effects only */ } } });
+      stopPolling(); clearTimeout(botTimer); ttStop(); raceStop(); game = null; gameId = ''; show('raceView'); $('raceSub').textContent = 'vs robots';
+      HubRace.open($('raceRoot'), { name: (profile && profile.name) || 'You', celebrate: raceCelebrate, onMulti: o => {
+        HubRace.stop(); showLobby('race'); $('raceTrack').value = o.track; $('raceLapsL').value = String(o.laps); $('raceDiffL').value = o.diff;
+      } });
+    }
+    // ---- a race with friends: everyone drives on their own device; the live channel shares the cars ----
+    let raceNet = null;
+    const RACE_TRACK = { city: 'Dhaka Expressway', night: 'Hatirjheel Night', beach: 'Marine Drive Sunset' };
+    const RACE_COLS = ['#e63946', '#2f6fdf', '#f4c430', '#2bb673'], RACE_KINDS = ['sedan', 'hatch', 'coupe', 'sedan'];
+    const RACE_FILL = [['Robo Max 🤖', '#8a63ff', 'sedan'], ['Nila', '#17a2b8', 'hatch'], ['Tuntun', '#ff8c42', 'sedan'], ['Bijli ⚡', '#3a3f4b', 'coupe'], ['Shapla 🌸', '#e84393', 'hatch'], ['Tiger 🐯', '#6c757d', 'coupe'], ['Rocket 🚀', '#00a8a8', 'sedan']];
+    function raceModeLabel(g) { const st = g.settings || {}; return (RACE_TRACK[st.track] || 'Race') + ' · ' + (st.laps || 3) + ' laps' + (st.fill !== false ? ' · 6 cars' : ''); }
+    function raceStop() {
+      if (!raceNet) return; const r = raceNet; raceNet = null;
+      if (r.rt) r.rt.close(); if (r.isHost) HubNet.rtHostStop(r.gid);
+      if (window.HubRace && HubRace.isMatch(r.gid)) HubRace.stop();
+    }
+    /** The same grid on every device: robots in front, then the drivers in seat order; only "me" differs. */
+    function raceGrid(g, seat) {
+      const set = g.settings || {}, robots = [], drivers = [];
+      g.players.forEach((p, i) => {
+        const e = { id: 's' + i, seat: i, key: String(p.email || '').toLowerCase(), name: p.name || 'Driver ' + (i + 1), color: RACE_COLS[i % 4], kind: RACE_KINDS[i % 4], ai: !!p.bot, me: i === seat };
+        (p.bot ? robots : drivers).push(e);
+      });
+      const extra = set.fill !== false ? Math.max(0, 6 - g.players.length) : 0;
+      const taken = g.players.map(p => String(p.name || '').toLowerCase()), free = RACE_FILL.filter(f => taken.indexOf(f[0].toLowerCase()) === -1 && !taken.some(t => t && f[0].toLowerCase().indexOf(t) === 0));
+      for (let k = 0; k < extra; k++) { const f = free[k % free.length]; robots.push({ id: 'r' + k, seat: null, name: f[0], color: f[1], kind: f[2], ai: true }); }
+      return robots.concat(drivers).map((e, k, all) => Object.assign(e, { slot: all.length - 1 - k }));
+    }
+    function renderRace(g) {
+      const seat = mySeat(g);
+      if (seat === -1) { setMessage('Only the drivers of this race can open it.'); stopPolling(); showPortal(); return; }
+      if (g.status !== 'ACTIVE' || (raceNet && raceNet.gid === g.id && HubRace.isMatch(g.id))) return;
+      raceStop();
+      const isHost = !HubNet.isRemote(g.id), r = { gid: g.id, isHost: isHost, rt: null };
+      const match = { gid: g.id, isHost: isHost, track: g.settings.track, laps: g.settings.laps, diff: g.settings.diff, seed: g.state.seed, bet: g.bet, grid: raceGrid(g, seat),
+        broadcast: m => HubNet.rtBroadcast(g.id, m), send: m => { if (r.rt) r.rt.send(m); },
+        onFinish: async (seats, times) => { try { await callServer('raceFinish', meKey, g.id, seats, times); } catch (e) { setMessage(e.message); } },
+        onAgain: async () => { try { const x = await callServer('rematch', meKey, g.id); await openRoom(x.id); } catch (e) { setMessage(e.message); } },
+        onMenu: () => showPortal() };
+      if (isHost) HubNet.rtHost(g.id, (key, m) => HubRace.recv(key, m));
+      else r.rt = HubNet.rtOpen(g.id, m => HubRace.recv(null, m), () => {});
+      raceNet = r;
+      $('raceSub').textContent = '👥 with friends';
+      HubRace.open($('raceRoot'), { name: (profile && profile.name) || 'You', celebrate: raceCelebrate, match: match });
     }
     let lastLeaders = null;
     function paintLeaders(list) {
@@ -5771,7 +6002,7 @@ window.HubNet = (function () {
       list.forEach((u, i) => { const d = document.createElement('div'); d.innerHTML = `<span class="rank">${['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="av"></span><span class="nm">${esc(u.name)}</span><span class="tiny">${u.played} played</span><span class="badge gold">🏆 ${u.wins}</span>`;
         d.querySelector('.av').replaceWith(seatAvatar({ email: u.email, avatar: u.avatar, name: u.name })); lb.appendChild(d); });
     }
-    const GAME_ICON = { ludo: '🎲', chess: '♟', t29: '🃏', mono: '🏙️', tt: '🏓' }, GAME_NAME = { ludo: 'Ludo', chess: 'Chess', t29: 'Twenty-Nine', mono: 'Monopoly', tt: 'Table Tennis' };
+    const GAME_ICON = { ludo: '🎲', chess: '♟', t29: '🃏', mono: '🏙️', tt: '🏓', race: '🏎️' }, GAME_NAME = { ludo: 'Ludo', chess: 'Chess', t29: 'Twenty-Nine', mono: 'Monopoly', tt: 'Table Tennis', race: 'Car Race' };
     async function loadHome() {
       try {
         const h = await callServer('getHome', meKey);   // this device's matches plus the ones friends host
@@ -5800,14 +6031,14 @@ window.HubNet = (function () {
     }
     function showLobby(type) {
       lobby.type = type; lobby.slots = []; $('betText').value = ''; $('lobbyTitle').textContent = GAME_ICON[type] + ' ' + GAME_NAME[type] + ' match';
-      $('ludoOpts').classList.toggle('hidden', type !== 'ludo'); $('monoOpts').classList.toggle('hidden', type !== 'mono'); $('chessOpts').classList.toggle('hidden', type !== 'chess'); $('ttOpts').classList.toggle('hidden', type !== 'tt'); if (type === 'tt') $('ttLevel').value = store.get('mgh_ttlevel') || '2'; if (type === 'chess') $('chessHints').checked = false; $('botBtn').classList.toggle('hidden', false);
+      $('ludoOpts').classList.toggle('hidden', type !== 'ludo'); $('monoOpts').classList.toggle('hidden', type !== 'mono'); $('chessOpts').classList.toggle('hidden', type !== 'chess'); $('ttOpts').classList.toggle('hidden', type !== 'tt'); $('raceOpts').classList.toggle('hidden', type !== 'race'); if (type === 'tt') $('ttLevel').value = store.get('mgh_ttlevel') || '2'; if (type === 'chess') $('chessHints').checked = false; $('botBtn').classList.toggle('hidden', false);
       const hint = $('gameHint'); hint.classList.toggle('hidden', type !== 't29');
       if (type === 't29') hint.textContent = 'You and the player opposite you (your partner) play against the other two. Seats nobody takes are filled by robots.';
       if (type === 'tt') $('ttMode').value = 'CLASSIC';
       renderBetChips(); lobbyChanged(); show('lobby');
     }
     function lobbyMode() { return lobby.type === 'ludo' ? $('ludoMode').value : lobby.type === 'mono' ? $('monoMode').value : lobby.type === 'tt' ? $('ttMode').value : 'CLASSIC'; }
-    function lobbyCount() { if (lobby.type === 'chess') return 2; if (lobby.type === 't29') return 4; if (lobby.type === 'tt') return lobbyMode() === 'TEAM' ? 4 : 2; if (lobby.type === 'mono') return Number($('monoCount').value); return lobbyMode() === 'TEAM' ? 4 : Number($('ludoCount').value); }
+    function lobbyCount() { if (lobby.type === 'chess') return 2; if (lobby.type === 't29') return 4; if (lobby.type === 'tt') return lobbyMode() === 'TEAM' ? 4 : 2; if (lobby.type === 'mono') return Number($('monoCount').value); if (lobby.type === 'race') return Number($('raceCount').value); return lobbyMode() === 'TEAM' ? 4 : Number($('ludoCount').value); }
     function lobbyChanged() {
       const team = lobbyMode() === 'TEAM' && lobby.type === 'ludo'; if (team) $('ludoCount').value = '4';
       $('ludoCount').disabled = team; $('teamHint').classList.toggle('hidden', !team);
@@ -5820,7 +6051,7 @@ window.HubNet = (function () {
       const colors = SEAT_COLORS(n + 1);
       $('slotsLabel').innerHTML = '<span class="step">2</span> ' + (lobby.type === 'chess' ? 'Your opponent' : lobby.type === 'ludo' ? 'Players (you are Red 🔴)' : 'Players');
       lobby.slots.forEach((s, i) => {
-        const color = colors[i + 1], label = lobby.type === 'chess' || (lobby.type === 'tt' && !team) ? 'Opponent' : lobby.type === 't29' ? ['Opponent 1', 'Your partner 🤝', 'Opponent 2'][i] : team ? ['Opponent 1', 'Your teammate 🤝', 'Opponent 2'][i] : 'Player ' + (i + 2);
+        const color = colors[i + 1], label = lobby.type === 'race' ? 'Driver ' + (i + 2) : lobby.type === 'chess' || (lobby.type === 'tt' && !team) ? 'Opponent' : lobby.type === 't29' ? ['Opponent 1', 'Your partner 🤝', 'Opponent 2'][i] : team ? ['Opponent 1', 'Your teammate 🤝', 'Opponent 2'][i] : 'Player ' + (i + 2);
         const row = document.createElement('div'); row.className = 'slot';
         row.innerHTML = `<div class="who"><span class="dot" style="background:${lobby.type === 'tt' ? TT_COLORS[(i + 1) % 2] : 'var(--' + (color || 'accent') + ')'}"></span>${label}</div><div class="inputs"><select class="field kind"><option value="open">👋 Friend (joins with the link)</option><option value="bot">🤖 Robot</option></select></div>`;
         const kind = row.querySelector('.kind'); kind.value = s.kind; kind.onchange = () => { s.kind = kind.value; }; box.appendChild(row);
@@ -5834,7 +6065,7 @@ window.HubNet = (function () {
       const slots = lobby.slots.map(s => forceBots || s.kind === 'bot' ? { bot: true } : { open: true });
       try {
         setMessage('Creating your match...');
-        const r = await callServer('createRoom', meKey, { type: lobby.type, mode: lobbyMode(), playerCount: lobbyCount(), bet: $('betText').value.trim(), hints: lobby.type === 'chess' && $('chessHints').checked, bestOf: lobby.type === 'tt' ? Number($('ttBest').value) : 0, level: lobby.type === 'tt' ? Number($('ttLevel').value) : 0, cash: lobby.type === 'mono' ? Number($('monoCash').value) : 0, slots }); sfx.pop();
+        const r = await callServer('createRoom', meKey, { type: lobby.type, mode: lobbyMode(), playerCount: lobbyCount(), bet: $('betText').value.trim(), hints: lobby.type === 'chess' && $('chessHints').checked, bestOf: lobby.type === 'tt' ? Number($('ttBest').value) : 0, level: lobby.type === 'tt' ? Number($('ttLevel').value) : 0, cash: lobby.type === 'mono' ? Number($('monoCash').value) : 0, track: $('raceTrack').value, laps: Number($('raceLapsL').value), diff: $('raceDiffL').value, fill: $('raceFill').checked, slots }); sfx.pop();
         await openRoom(r.id);
       } catch (e) { setMessage(e.message); }
     }
@@ -5898,7 +6129,9 @@ window.HubNet = (function () {
       if (g.status === 'CANCELLED') { setMessage('This match was cancelled: ' + g.result); stopPolling(); showPortal(); return; }
       myCards = g.mine || null;
       if (tt && (g.type !== 'tt' || g.id !== tt.gid)) ttStop();
-      if (g.type === 'tt') { if ($('ttView').classList.contains('hidden')) show('ttView'); renderTT(g); }
+      if (raceNet && (g.type !== 'race' || g.id !== raceNet.gid)) raceStop();
+      if (g.type === 'race') { if ($('raceView').classList.contains('hidden')) show('raceView'); renderRace(g); }
+      else if (g.type === 'tt') { if ($('ttView').classList.contains('hidden')) show('ttView'); renderTT(g); }
       else if (g.type === 'ludo') { if ($('ludoView').classList.contains('hidden')) show('ludoView'); await renderLudoGame(g); }
       else if (g.type === 't29') { if ($('t29View').classList.contains('hidden')) show('t29View'); await renderT29(g); }
       else if (g.type === 'mono') { if ($('monoView').classList.contains('hidden')) show('monoView'); await renderMono(g); }
@@ -5910,10 +6143,10 @@ window.HubNet = (function () {
         if (next && sawLive[g.id] && mySeat(g) !== -1 && gameId === g.id && !movedOn[g.id]) {   // a player asked for a rematch: it has started, go there
           movedOn[g.id] = true; $('resultModal').classList.add('hidden'); setMessage('Rematch! 🔁'); setTimeout(() => { if (gameId === g.id) openRoom(next); }, 0); return;
         }
-        showResult(g);
+        if (!(g.type === 'race' && window.HubRace && HubRace.isMatch(g.id))) showResult(g);
         // I played this match here: keep looking for a while, in case the other player asks for a rematch
         if (!sawLive[g.id] || mySeat(g) === -1 || Date.now() - (finishedAt[g.id] = finishedAt[g.id] || Date.now()) > 15 * 60000) stopPolling();
-      } else if (g.type === 't29' || g.type === 'mono') scheduleExtraBot(); else if (g.type === 'chess') scheduleChessBot(); else if (g.type !== 'tt') scheduleBot();
+      } else if (g.type === 't29' || g.type === 'mono') scheduleExtraBot(); else if (g.type === 'chess') scheduleChessBot(); else if (g.type !== 'tt' && g.type !== 'race') scheduleBot();
     }
 
     // ================= waiting room =================
@@ -5924,7 +6157,7 @@ window.HubNet = (function () {
       const g = game; if (!g) return;
       $('roomTitle').textContent = GAME_ICON[g.type] + ' ' + GAME_NAME[g.type];
       $('roomBet').textContent = betLabel(g);
-      $('roomMode').textContent = g.type === 't29' ? '2 teams' : g.type === 'tt' ? (g.mode === 'TEAM' ? '2 vs 2' : '1 vs 1') + ' · ' + ttBestLabel(g.settings) + (g.players.some(p => p.bot) ? ' · ' + TT_LEVELS[ttLevelOf(g)] + ' robots' : '') : g.mode === 'TEAM' ? '2v2 Team' : g.mode === 'QUICK' ? 'Quick' : 'Classic';
+      $('roomMode').textContent = g.type === 'race' ? raceModeLabel(g) : g.type === 't29' ? '2 teams' : g.type === 'tt' ? (g.mode === 'TEAM' ? '2 vs 2' : '1 vs 1') + ' · ' + ttBestLabel(g.settings) + (g.players.some(p => p.bot) ? ' · ' + TT_LEVELS[ttLevelOf(g)] + ' robots' : '') : g.mode === 'TEAM' ? '2v2 Team' : g.mode === 'QUICK' ? 'Quick' : 'Classic';
       const box = $('roomSeats'); box.innerHTML = '';
       g.players.forEach((p, i) => {
         const d = document.createElement('div'); d.className = 'seat ' + (p.status === 'accepted' ? 'ready' : p.status === 'open' ? 'open' : '');

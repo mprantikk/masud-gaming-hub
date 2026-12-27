@@ -90,12 +90,28 @@
   function newRace(trackId, opts) {
     opts = opts || {};
     const tr = buildTrack(trackId), laps = clamp(opts.laps | 0 || 3, 1, 9), diff = DIFF[opts.diff] ? opts.diff : 'normal', r = rng((opts.seed || 1) * 977 + 13);
-    const cars = [{ me: true, name: opts.name || 'You', color: '#c9ced6', kind: 'axio', dist: -5 * 700, x: -0.45, speed: 0, lap: 0, laps: [], lapStart: 0, fin: 0, batt: 0.6, mode: 'EV', gear: 1, steer: 0, rpm: 1100 }];
     const [lo, hi] = DIFF[diff];
-    AI.forEach((a, i) => cars.push({ name: a.name, color: a.color, kind: a.kind, dist: -i * 700, x: i % 2 ? 0.45 : -0.45, line: (r() - 0.5) * 1.1, speed: 0, lap: 0, laps: [], lapStart: 0, fin: 0, skill: lo + (hi - lo) * (i === 0 ? 1 : r()), steer: 0 }));
+    const me = slot => ({ id: 'me', me: true, ai: false, name: opts.name || 'You', color: '#c9ced6', kind: 'axio', dist: -slot * 700, x: slot % 2 ? 0.45 : -0.45, speed: 0, lap: 0, laps: [], lapStart: 0, fin: 0, batt: 0.6, mode: 'EV', gear: 1, steer: 0, rpm: 1100 });
+    const robot = (a, slot, k, id) => ({ id: id, ai: true, name: a.name, color: a.color, kind: a.kind, dist: -slot * 700, x: slot % 2 ? 0.45 : -0.45, line: (r() - 0.5) * 1.1, speed: 0, lap: 0, laps: [], lapStart: 0, fin: 0, skill: lo + (hi - lo) * (k === 0 ? 1 : r()), steer: 0 });
+    let cars;
+    if (Array.isArray(opts.grid) && opts.grid.length) {
+      // a race with friends: grid = [{ id, slot, name, color, kind, me, ai }]: the same on every device, only "me" differs.
+      // The host runs the robots; on the other devices they are driven by the host's reports, like the other players.
+      cars = [];
+      opts.grid.forEach((g, k) => {
+        if (g.me) cars.unshift(Object.assign(me(g.slot), { id: g.id, name: g.name || 'You' }));
+        else if (g.ai) cars.push(Object.assign(robot({ name: g.name, color: g.color, kind: g.kind }, g.slot, k, g.id), { ai: !opts.guest, net: !!opts.guest }));
+        else cars.push({ id: g.id, net: true, human: true, name: g.name, color: g.color, kind: g.kind || 'sedan', dist: -g.slot * 700, x: g.slot % 2 ? 0.45 : -0.45, speed: 0, lap: 0, laps: [], lapStart: 0, fin: 0, steer: 0 });
+      });
+    } else {
+      cars = [me(5)];
+      AI.forEach((a, i) => cars.push(robot(a, i, i, 'r' + i)));
+    }
+    if (Array.isArray(opts.grid)) cars.forEach(c => { const g = opts.grid.find(x => x.id === c.id); if (g) { c.seat = g.seat; c.key = g.key; } });
+    cars.forEach(c => { c.nd = c.dist; c.nx = c.x; });
     const traffic = [];
     for (let i = 0; i < 9; i++) traffic.push({ kind: i % 3 === 0 ? 'bus' : 'cng', color: i % 3 === 0 ? '#d7263d' : '#1f9d55', dist: tr.L * (0.12 + i / 9 * 0.85), x: [-0.66, 0, 0.66][Math.floor(r() * 3)], speed: MAX * (0.26 + r() * 0.14), traffic: true });
-    return { track: tr, laps: laps, diff: diff, cars: cars, traffic: traffic, t: 0, phase: 'countdown', count: 3.2, raceT: 0, ev: [], doneT: 0, shake: 0 };
+    return { track: tr, laps: laps, diff: diff, cars: cars, traffic: traffic, t: 0, phase: opts.wait ? 'grid' : 'countdown', count: 3.2, raceT: 0, ev: [], doneT: 0, shake: 0, mp: !!opts.grid };
   }
 
   const kmhOf = v => (v / MAX) * KMH;
@@ -119,6 +135,7 @@
     st.t += dt; input = input || {};
     const tr = st.track, L = tr.L, P = st.cars[0];
     if (st.shake > 0) st.shake = Math.max(0, st.shake - dt * 2.5);
+    if (st.phase === 'grid') return;   // waiting for everyone to join
     if (st.phase === 'countdown') {
       const before = Math.ceil(st.count); st.count -= dt;
       if (Math.ceil(st.count) !== before && st.count > 0) st.ev.push({ t: 'count', n: Math.ceil(st.count) });
@@ -181,9 +198,17 @@
     P.rpm = rpmOf(kmh); P.braking = brake;
     P.dist += P.speed * dt; lapDone(st, P);
     // ---- robots ----
-    const PZ = P.dist;
+    const drivers = st.cars.filter(c => !c.ai), horns = drivers.filter(c => c.horn);
+    const PZ = drivers.reduce((a, c) => a + c.dist, 0) / drivers.length;
     for (let i = 1; i < st.cars.length; i++) {
       const c = st.cars[i];
+      if (c.net) {   // driven on another device: carry on at its speed and ease toward where it last said it was
+        c.nd += c.speed * dt;
+        if (Math.abs(c.nd - c.dist) > 3000) c.dist = c.nd; else c.dist += c.speed * dt + (c.nd - c.dist) * Math.min(1, dt * 5);
+        c.x += (c.nx - c.x) * Math.min(1, dt * 9);
+        continue;
+      }
+      if (!c.ai) continue;
       let ahead = 0; for (let k = 2; k < 40; k += 4) ahead = Math.max(ahead, Math.abs(segAt(tr, c.dist + k * SEG).curve));
       let target = MAX * c.skill * (1 - Math.min(0.16, ahead * 0.028));
       if (DIFF[st.diff][2]) { const gap = c.dist - PZ; if (gap < -3000) target *= 1.08; else if (gap > 5000) target *= 0.93; }
@@ -192,8 +217,7 @@
       // steer around whoever is slower just ahead
       let dodge = 0;
       // the horn: a robot just ahead of you moves over to let you by
-      const hd = zDiff(c.dist, P.dist, L);
-      if (P.horn && hd > 0 && hd < 4500 && Math.abs(c.x - P.x) < CAR_WX * 1.8) dodge = c.x >= P.x ? 1 : -1;
+      for (const h of horns) { const hd = zDiff(c.dist, h.dist, L); if (hd > 0 && hd < 4500 && Math.abs(c.x - h.x) < CAR_WX * 1.8) { dodge = c.x >= h.x ? 1 : -1; break; } }
       if (!dodge) for (const o of st.cars.concat(st.traffic)) {
         if (o === c) continue;
         const d = zDiff(o.dist, c.dist, L);
@@ -209,16 +233,19 @@
     }
     for (const c of st.traffic) {
       c.dist = mod(c.dist + c.speed * dt, L);
-      const hd = zDiff(c.dist, P.dist, L);   // buses and CNGs move over for the horn too, a little slower
-      if (P.horn && hd > 0 && hd < 4500 && Math.abs(c.x - P.x) < CAR_WX * 1.8) c.x = clamp(c.x + (c.x >= P.x ? 1 : -1) * dt * 0.8, -0.85, 0.85);
+      for (const h of horns) {   // buses and CNGs move over for the horn too, a little slower
+        const hd = zDiff(c.dist, h.dist, L);
+        if (hd > 0 && hd < 4500 && Math.abs(c.x - h.x) < CAR_WX * 1.8) { c.x = clamp(c.x + (c.x >= h.x ? 1 : -1) * dt * 0.8, -0.85, 0.85); break; }
+      }
     }
     // the end of the race
     if (P.fin && st.phase === 'race') { st.phase = 'done'; st.doneT = st.raceT; }
-    if (st.phase === 'done' && (st.cars.every(c => c.fin) || st.raceT - st.doneT > 7)) { st.phase = 'over'; st.ev.push({ t: 'over' }); }
+    if (!st.mp && st.phase === 'done' && (st.cars.every(c => c.fin) || st.raceT - st.doneT > 7)) { st.phase = 'over'; st.ev.push({ t: 'over' }); }
   }
 
   /** The running order: finished cars by time, then everyone else by distance. */
   function standings(st) {
+    if (st.order) { const by = {}; st.cars.forEach(c => { by[c.id] = c; }); const out = st.order.map(id => by[id]).filter(Boolean); st.cars.forEach(c => { if (out.indexOf(c) === -1) out.push(c); }); return out; }
     return st.cars.slice().sort((a, b) => (a.fin && b.fin ? a.fin - b.fin : a.fin ? -1 : b.fin ? 1 : b.dist - a.dist));
   }
   /** A finishing time for a car still on the road when the race ends (from its average speed so far). */
@@ -450,13 +477,13 @@
   function open(rootEl, opts) {
     stop(); opts = opts || {};
     const S = { root: rootEl, opts: opts, dead: false, raf: 0, cleanup: [], audio: null, st: null, keys: {}, touch: {}, autoGas: store.get('race_autogas') === '1', ctrl: store.get('race_ctrl') || 'tilt', tilt: null, tiltZero: null, wheel: 0, wheelHold: false, track: store.get('race_track') || 'city', laps: +(store.get('race_laps') || 3), diff: store.get('race_diff') || 'normal', fx: [], msg: null, paused: false };
-    cur = S;
+    cur = S; S.mp = opts.match || null; S.recv = (k, m) => recv(k, m);
     rootEl.innerHTML = '<div class="race-setup" id="raceSetup"></div><div class="race-stage hidden" id="raceStageBox"><canvas id="raceCanvas" aria-label="Car race: steer with the arrow keys or the buttons"></canvas>' +
       '<div class="race-bar"><button type="button" class="rb" id="racePause" aria-label="Pause">⏸</button><button type="button" class="rb" id="raceMute" aria-label="Sound"></button><button type="button" class="rb" id="raceFull" aria-label="Full screen">⛶</button></div>' +
       '<div class="race-over hidden" id="raceOver"></div>' +
       '<div class="race-touch" id="raceTouch"></div></div>';
     const q = s => rootEl.querySelector(s);
-    paintSetup();
+    if (S.mp) setTimeout(beginMatch, 0); else paintSetup();
 
     function paintSetup() {
       const box = q('#raceSetup'); box.classList.remove('hidden'); q('#raceStageBox').classList.add('hidden');
@@ -469,14 +496,16 @@
       h += '<label>Steering (phone) <select id="raceCtrl" class="field">' + [['tilt', '📱 Tilt the phone'], ['wheel', '🎡 Steering wheel'], ['buttons', '◀ ▶ Buttons']].map(([v, n]) => '<option value="' + v + '"' + (S.ctrl === v ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>';
       h += '<label class="ck"><input type="checkbox" id="raceAuto"' + (S.autoGas ? ' checked' : '') + '> Auto gas</label></div>';
       h += '<button type="button" class="btn btn-primary race-go" id="raceGo">🏁 Start race</button>';
+      if (opts.onMulti) h += '<button type="button" class="btn btn-subtle race-friends" id="raceFriends">👥 Race with friends (send a link)</button>';
       h += '<p class="tiny race-keys">Computer: ← → steer · ↑ gas · ↓ brake · Space e-Boost · H horn · P pause.<br>Phone: tilt (or the wheel) to steer, press the pedals: the lower you press, the harder. Press the middle of the wheel for the horn 📯: cars ahead move over.</p>';
       box.innerHTML = h;
       box.querySelectorAll('.race-track').forEach(b => b.onclick = () => { S.track = b.dataset.t; store.set('race_track', S.track); box.querySelectorAll('.race-track').forEach(x => x.classList.toggle('on', x === b)); });
-      q('#raceGo').onclick = () => {
+      const saveOpts = () => {
         S.laps = +q('#raceLaps').value; S.diff = q('#raceDiff').value; S.autoGas = q('#raceAuto').checked; S.ctrl = q('#raceCtrl').value;
         store.set('race_laps', S.laps); store.set('race_diff', S.diff); store.set('race_autogas', S.autoGas ? '1' : '0'); store.set('race_ctrl', S.ctrl);
-        if (S.ctrl === 'tilt' && isTouch()) { askTilt(); noTilt(); } begin();
       };
+      q('#raceGo').onclick = () => { saveOpts(); if (S.ctrl === 'tilt' && isTouch()) { askTilt(); noTilt(); } begin(); };
+      if (opts.onMulti) q('#raceFriends').onclick = () => { saveOpts(); opts.onMulti({ track: S.track, laps: +q('#raceLaps').value, diff: q('#raceDiff').value }); };
       const hc = q('#raceHeroCar'), hx = hc.getContext('2d'); hx.clearRect(0, 0, 300, 190);
       const sg = hx.createRadialGradient(150, 150, 10, 150, 150, 160); sg.addColorStop(0, '#ffffff'); sg.addColorStop(1, 'rgba(255,255,255,0)'); hx.fillStyle = sg; hx.fillRect(0, 0, 300, 190);
       drawCar(hx, 150, 172, 250, { kind: 'axio', color: '#c9ced6', braking: true }, false, 0);
@@ -493,6 +522,85 @@
       try { q('#raceStageBox').scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* old browser */ }
     }
     const isTouch = () => !!(root.matchMedia && root.matchMedia('(hover: none)').matches);
+
+    // ---- a race with friends: every device drives its own car; the host runs the robots and keeps the results ----
+    function beginMatch() {
+      const m = S.mp; if (S.dead || !m) return;
+      if (!S.audio) S.audio = makeAudio(); if (S.audio) S.audio.resume();
+      S.st = newRace(m.track, { laps: m.laps, diff: m.diff, seed: m.seed, grid: m.grid, guest: !m.isHost, wait: true, name: opts.name });
+      S.th = THEMES[S.st.track.def.theme]; S.back = null; S.fx = []; S.msg = null; S.paused = false; S.lastT = 0; S.acc = 0; S.bgOff = 0; S.newBest = false;
+      S.mpT0 = performance.now(); S.sendAt = 0; S.overSent = false;
+      q('#raceSetup').classList.add('hidden'); q('#raceStageBox').classList.remove('hidden'); q('#raceOver').classList.add('hidden');
+      q('#raceMute').textContent = S.audio && S.audio.muted ? '🔇' : '🔊'; q('#racePause').classList.add('hidden');
+      paintDeck(); S.tiltZero = null; S.wheel = 0;
+      if (S.ctrl === 'tilt' && isTouch()) { askTilt(); noTilt(); }
+      resize(); cancelAnimationFrame(S.raf); S.raf = requestAnimationFrame(frame);
+    }
+    const r1 = v => Math.round(v * 1000) / 1000;
+    const carMsg = c => [c.id, Math.round(c.dist), r1(c.x), Math.round(c.speed), r1(c.steer || 0), c.lap, c.fin ? Math.round(c.fin * 100) / 100 : 0, (c.boost ? 1 : 0) | (c.braking ? 2 : 0) | (c.horn ? 4 : 0)];
+    function takeCar(c, a) {   // a = carMsg(...) from another device
+      c.nd = a[1]; c.nx = a[2]; c.speed = a[3]; c.steer = a[4]; c.lap = a[5]; if (a[6] && !c.fin) c.fin = a[6];
+      c.boost = !!(a[7] & 1); c.braking = !!(a[7] & 2); c.horn = !!(a[7] & 4); c.seenAt = performance.now();
+    }
+    /** Messages from the network: the host gets the guests' cars, a guest gets everything from the host. */
+    function recv(fromKey, m) {
+      const st = S.st; if (!st || !S.mp || !m || typeof m !== 'object') return;
+      if (S.mp.isHost) {
+        if (m.t !== 'rc' || !Array.isArray(m.c)) return;
+        const c = st.cars.find(x => x.key && x.key === fromKey); if (c && !c.me) takeCar(c, m.c);
+        return;
+      }
+      if (m.t !== 'rs') return;
+      const P = st.cars[0];
+      if (st.phase === 'grid' && m.ph !== 'grid') st.phase = m.ph === 'countdown' ? 'countdown' : 'race';
+      if (st.phase === 'countdown' && m.ph === 'countdown') st.count = m.cn;
+      if (m.ph !== 'grid' && m.ph !== 'countdown') {
+        if (st.phase === 'countdown') { st.phase = 'race'; st.ev.push({ t: 'go' }); }
+        if (Math.abs(st.raceT - m.rt) > 0.5) st.raceT = m.rt;
+      }
+      (m.c || []).forEach(a => {
+        const c = st.cars.find(x => x.id === a[0]); if (!c) return;
+        if (c.me) {   // back in a race after a reload: carry on from where the host last saw my car
+          if (!S.resumed && st.raceT > 4 && P.speed === 0 && P.lap === 0 && a[1] > P.dist + 1000) { P.dist = a[1]; P.x = a[2]; P.lap = a[5]; P.fin = a[6] || 0; }
+          S.resumed = true; return;
+        }
+        takeCar(c, a);
+      });
+      if (m.o && !st.order) {
+        st.order = m.o; st.cars.forEach(c => { const t = m.tm && m.tm[c.id]; if (t && !c.fin) c.fin = t; });
+        if (st.phase !== 'over') { st.phase = 'over'; st.ev.push({ t: 'over' }); }
+      }
+    }
+    /** Each frame: send my car (guest) or the whole race (host) about 15 times a second; the host also starts and ends it. */
+    function netTick(now) {
+      const st = S.st, m = S.mp; if (!m || !st) return;
+      if (m.isHost) {
+        const humans = st.cars.filter(c => !c.ai && !c.me);
+        if (st.phase === 'grid') {
+          const ready = humans.every(c => c.seenAt), waited = now - S.mpT0;
+          if ((ready && waited > 1500) || waited > 15000) st.phase = 'countdown';
+        }
+        if ((st.phase === 'race' || st.phase === 'done') && !S.overSent) {
+          const drivers = st.cars.filter(c => !c.ai), live = drivers.filter(c => c.me || c.fin || now - (c.seenAt || 0) < 15000);
+          const firsts = drivers.filter(c => c.fin).map(c => c.fin), first = firsts.length ? Math.min.apply(null, firsts) : 0;
+          if ((live.length && live.every(c => c.fin)) || (first && st.raceT - first > 45)) finishMatch();
+        }
+      }
+      if (now - S.sendAt < 66) return; S.sendAt = now;
+      if (m.isHost) {
+        const msg = { t: 'rs', ph: st.phase, cn: Math.round(st.count * 100) / 100, rt: Math.round(st.raceT * 100) / 100, c: st.cars.map(carMsg) };
+        if (st.order) { msg.o = st.order; msg.tm = {}; st.cars.forEach(c => { if (c.fin) msg.tm[c.id] = c.fin; }); }
+        m.broadcast(msg);
+      } else m.send({ t: 'rc', c: carMsg(st.cars[0]) });
+    }
+    function finishMatch() {
+      const st = S.st, m = S.mp; S.overSent = true;
+      const list = standings(st); st.order = list.map(c => c.id);
+      st.phase = 'over'; st.ev.push({ t: 'over' });
+      const seats = [], times = [];
+      list.forEach(c => { if (c.seat != null) { seats.push(c.seat); times[c.seat] = c.fin || 0; } });
+      if (m.onFinish) m.onFinish(seats, times);
+    }
 
     // ---- input ----
     const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Space: 'boost', ShiftLeft: 'boost', ShiftRight: 'boost', KeyH: 'horn' };
@@ -563,7 +671,7 @@
       let d = S.tilt - (S.tiltZero || 0); if (Math.abs(d) < 2) return 0; d -= Math.sign(d) * 2;
       const v = clamp(d / 20, -1, 1); return Math.sign(v) * Math.pow(Math.abs(v), 1.3);   // gentle near the centre, sharp at the ends
     }
-    const togglePause = () => { if (!S.st || S.st.phase === 'over') return; S.paused = !S.paused; q('#racePause').textContent = S.paused ? '▶' : '⏸'; };
+    const togglePause = () => { if (!S.st || S.st.phase === 'over' || S.mp) return; S.paused = !S.paused; q('#racePause').textContent = S.paused ? '▶' : '⏸'; };
     q('#racePause').onclick = togglePause;
     q('#raceMute').onclick = () => { if (!S.audio) return; S.audio.mute(!S.audio.muted); q('#raceMute').textContent = S.audio.muted ? '🔇' : '🔊'; };
     // full screen: the stage always covers the whole screen itself (iPhone Safari has no full screen for pages),
@@ -619,10 +727,20 @@
     function showOver() {
       const st = S.st, box = q('#raceOver'), list = standings(st), me = st.cars[0], pos = list.indexOf(me) + 1;
       const key = 'race_best_' + st.track.id; let b = null; try { b = JSON.parse(store.get(key) || 'null') || {}; } catch (x) { b = {}; }
-      let rec = false; if (me.fin && (!b.race || me.fin < b.race)) { b.race = me.fin; rec = true; store.set(key, JSON.stringify(b)); }
+      let rec = false; if (!S.mp && me.fin && (!b.race || me.fin < b.race)) { b.race = me.fin; rec = true; store.set(key, JSON.stringify(b)); }
+      if (S.mp) rec = false;
       let h = '<div class="ro-card"><div class="ro-pos">' + (pos === 1 ? '🏆' : pos === 2 ? '🥈' : pos === 3 ? '🥉' : '🏁') + ' ' + ord(pos) + ' place</div>';
       h += '<div class="ro-sub">' + st.track.def.name + ' · ' + st.laps + ' laps' + (rec ? ' · <b>⭐ new record!</b>' : '') + '</div><ol class="ro-list">';
       list.forEach(c => { const best = c.laps.length ? Math.min.apply(null, c.laps) : null; h += '<li class="' + (c.me ? 'me' : '') + '"><i style="background:' + c.color + '"></i><span>' + esc(c.me ? c.name + ' (you)' : c.name) + '</span><b>' + (c.fin ? fmt(c.fin) : '~' + fmt(etaOf(st, c))) + '</b><small>' + (best ? 'best ' + fmt(best) : '') + '</small></li>'; });
+      if (S.mp) {
+        if (S.mp.bet) h += '</ol><p class="ro-bet">🤝 ' + (pos === 1 ? 'You win the bet: ' : 'Bet: ') + esc(S.mp.bet) + '</p><ol class="hidden">';
+        h += '</ol><div class="ro-btns"><button type="button" class="btn btn-primary" id="raceAgain">🔁 Rematch</button><button type="button" class="btn btn-subtle" id="raceHome">🏠 Menu</button></div></div>';
+        box.innerHTML = h; box.classList.remove('hidden');
+        q('#raceAgain').onclick = () => { if (S.mp.onAgain) S.mp.onAgain(); };
+        q('#raceHome').onclick = () => { if (S.mp.onMenu) S.mp.onMenu(); };
+        if (pos === 1 && opts.celebrate) opts.celebrate();
+        return;
+      }
       h += '</ol><div class="ro-btns"><button type="button" class="btn btn-primary" id="raceAgain">🔁 Race again</button><button type="button" class="btn btn-subtle" id="raceMenu">🗺️ Change track</button></div></div>';
       box.innerHTML = h; box.classList.remove('hidden');
       q('#raceAgain').onclick = begin; q('#raceMenu').onclick = () => { cancelAnimationFrame(S.raf); if (S.audio) { S.audio.update(st.cars[0], false); S.audio.horn(false); } paintSetup(); };
@@ -641,6 +759,7 @@
       if (!S.wheelHold && S.wheel) S.wheel = Math.abs(S.wheel) < 0.02 ? 0 : S.wheel * Math.pow(0.002, dt);   // the wheel springs back
       if (!keyed && isTouch()) { if (S.ctrl === 'wheel') input.steer = S.wheel; else if (S.ctrl === 'tilt') { const t = tiltSteer(); if (t != null) input.steer = t; } }
       const wv = q('#raceWheel svg') || q('.rt-minihorn svg'); if (wv) wv.style.transform = 'rotate(' + Math.round((S.ctrl === 'wheel' ? S.wheel : st.cars[0].steer) * 110) + 'deg)';
+      netTick(now);
       if (!S.paused && st.phase !== 'over') { S.acc += dt; let n = 0; while (S.acc >= STEP && n++ < 8) { step(st, STEP, input); S.acc -= STEP; } }
       while (st.ev.length) handle(st.ev.shift());
       if (S.audio) { S.audio.update(st.cars[0], !S.paused && st.phase !== 'countdown' && st.phase !== 'over'); S.audio.horn(input.horn && !S.paused); }
@@ -717,6 +836,12 @@
           const pc = mod(c.dist, SEG) / SEG, s1 = seg.p1.screen, s2 = seg.p2.screen, sc = s1.scale + (s2.scale - s1.scale) * pc;
           const cx = s1.x + (s2.x - s1.x) * pc + sc * c.x * ROAD_W * W / 2, cy = s1.y + (s2.y - s1.y) * pc;
           drawCar(ctx, cx, cy, sc * CAR_W * W / 2, c, th.night, c.steer || 0);
+          const cw = sc * CAR_W * W / 2;
+          if (st.mp && c.human && cw > 26) {   // a friend's car: their name above it
+            const fs = Math.max(10, Math.min(16, cw * 0.14)); ctx.font = '800 ' + Math.round(fs) + 'px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            const tw = ctx.measureText(c.name).width + 12, ty = cy - cw * 0.62 - fs; ctx.fillStyle = 'rgba(20,24,40,.72)'; rrect(ctx, cx - tw / 2, ty - fs * 0.75, tw, fs * 1.5, fs * 0.6); ctx.fill();
+            ctx.fillStyle = '#fff'; ctx.fillText(c.name, cx, ty); if (c.horn) { ctx.font = Math.round(fs * 1.3) + 'px system-ui'; ctx.fillText('📯', cx + tw / 2 + fs, ty); }
+          }
         });
         ctx.restore();
       }
@@ -746,6 +871,13 @@
 
     function hud(ctx, W, H) {
       const st = S.st, P = st.cars[0], small = W < 620, list = standings(st), pos = list.indexOf(P) + 1;
+      if (st.phase === 'grid') {
+        const humans = st.cars.filter(c => !c.ai && !c.net || c.human), here = S.mp && S.mp.isHost ? humans.filter(c => c.me || c.seenAt).length : 0;
+        ctx.fillStyle = 'rgba(20,24,40,.55)'; rrect(ctx, W / 2 - Math.min(W * 0.45, 230), H * 0.36, Math.min(W * 0.9, 460), 76, 18); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '900 ' + (small ? 18 : 22) + 'px system-ui,sans-serif';
+        ctx.fillText('🏁 Waiting for the drivers' + '.'.repeat(1 + Math.floor(st.t * 2 + performance.now() / 500) % 3), W / 2, H * 0.36 + 28);
+        ctx.font = '700 ' + (small ? 12 : 14) + 'px system-ui,sans-serif'; ctx.fillText(S.mp && S.mp.isHost ? here + ' of ' + humans.length + ' on the grid' : 'Connecting to the host', W / 2, H * 0.36 + 54);
+      }
       const pad = small ? 10 : 16, f = small ? 1 : 1.25;
       const glass = (x, y, w, h) => { ctx.fillStyle = 'rgba(255,255,255,.78)'; rrect(ctx, x, y, w, h, 14); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 1; ctx.stroke(); };
       // position, lap, time
@@ -802,5 +934,5 @@
     }
   }
 
-  root.HubRace = { open: open, stop: stop, state: () => (cur ? cur.st : null), ui: () => cur };   // state: for the browser tests
+  root.HubRace = { open: open, stop: stop, recv: (k, m) => { if (cur && cur.recv) cur.recv(k, m); }, isMatch: id => !!(cur && cur.mp && cur.mp.gid === id), state: () => (cur ? cur.st : null), ui: () => cur };   // state: for the browser tests
 })(typeof window !== 'undefined' ? window : this);
